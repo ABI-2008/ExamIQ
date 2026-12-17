@@ -4,7 +4,6 @@ Usage:
     python run_backend.py
 """
 
-import sys
 import uvicorn
 from backend.config import settings
 
@@ -14,6 +13,6 @@ if __name__ == "__main__":
         "backend.main:app",
         host=settings.BACKEND_HOST,
         port=settings.BACKEND_PORT,
-        reload=True
+        reload=settings.DEBUG,
     )
 

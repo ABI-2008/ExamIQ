@@ -11,7 +11,11 @@ import logging
 import os
 import pathlib
 import re
+import tempfile
+from threading import Lock
 from typing import Any, Dict, List, Optional, Tuple
+
+_INGEST_LOCK = Lock()
 
 try:
     import pymupdf
@@ -175,36 +179,40 @@ def load_manifest() -> Dict[str, Any]:
     return {"files": {}, "last_updated": None, "total_questions": 0}
 
 
-def save_manifest(manifest: Dict[str, Any]) -> None:
-    """Saves ingestion manifest."""
+def _atomic_write_json(path: pathlib.Path, data: Any) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with open(MANIFEST_FILE, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    fd, tmp_path = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.stem}_", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+
+
+def save_manifest(manifest: Dict[str, Any]) -> None:
+    """Saves ingestion manifest atomically."""
+    _atomic_write_json(MANIFEST_FILE, manifest)
 
 
 def load_questions() -> List[Dict[str, Any]]:
     """Loads canonical questions dataset."""
     if QUESTIONS_FILE.exists():
-        try:
-            with open(QUESTIONS_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
+        with open(QUESTIONS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
     return []
 
 
 def save_questions(questions: List[Dict[str, Any]]) -> None:
-    """Saves canonical questions dataset."""
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with open(QUESTIONS_FILE, "w", encoding="utf-8") as f:
-        json.dump(questions, f, indent=2, ensure_ascii=False)
+    """Saves canonical questions dataset atomically."""
+    _atomic_write_json(QUESTIONS_FILE, questions)
 
 
 def save_needs_review(items: List[Dict[str, Any]]) -> None:
-    """Saves low-confidence or parsing anomaly questions."""
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with open(NEEDS_REVIEW_FILE, "w", encoding="utf-8") as f:
-        json.dump(items, f, indent=2, ensure_ascii=False)
+    """Saves low-confidence or parsing anomaly questions atomically."""
+    _atomic_write_json(NEEDS_REVIEW_FILE, items)
 
 
 def guess_subject(filename: str) -> str:
@@ -214,6 +222,8 @@ def guess_subject(filename: str) -> str:
         return "Tamil"
     elif "english" in lower:
         return "English"
+    elif "math" in lower:
+        return "Mathematics"
     elif "physics" in lower:
         return "Physics"
     elif "chemistry" in lower:
@@ -260,21 +270,23 @@ def extract_questions_from_pdf(pdf_path: pathlib.Path, year: str, subject: str) 
         raise RuntimeError("pymupdf is required for PDF question extraction. Install with: pip install pymupdf")
     doc = pymupdf.open(str(pdf_path))
     extracted: List[Dict[str, Any]] = []
+    try:
+        # Map pages and embedded images
+        page_texts: List[str] = []
+        page_has_images: Dict[int, bool] = {}
 
-    # Map pages and embedded images
-    page_texts: List[str] = []
-    page_has_images: Dict[int, bool] = {}
+        for page_idx, page in enumerate(doc):
+            text = page.get_text()
+            page_texts.append(text)
+            images = page.get_images()
+            page_has_images[page_idx + 1] = len(images) > 0
 
-    for page_idx, page in enumerate(doc):
-        text = page.get_text()
-        page_texts.append(text)
-        images = page.get_images()
-        page_has_images[page_idx + 1] = len(images) > 0
-
-    full_document_text = "\n".join(page_texts)
+        full_document_text = "\n".join(page_texts)
+    finally:
+        doc.close()
 
     # Determine Parts and their starting marks
-    is_90_marks = subject in ("Accountancy", "Commerce")
+    is_90_marks = subject in ("Accountancy", "Commerce", "Mathematics")
     max_q_search = 48 if is_90_marks else 39
 
     # Sequential search for \n1., \n2., ... \n{max_q}.
@@ -401,12 +413,15 @@ def extract_questions_from_pdf(pdf_path: pathlib.Path, year: str, subject: str) 
         if not raw_en:
             raw_en = f"Question {q_num} in {subject} ({marks} Marks)."
 
-        q_id = f"QP-{year}-{subject[:3].upper()}-P{part}-Q{q_num:02d}"
+        subj_code = "".join(w[0] for w in subject.split() if w).upper()
+        if len(subj_code) < 3:
+            subj_code = subject[:3].upper()
+        q_id = f"QP-{year}-{subj_code}-P{part}-Q{q_num:02d}"
 
         extracted.append({
             "id": q_id,
             "subject": subject,
-            "year": int(year),
+            "year": int(year) if str(year).isdigit() else 2024,
             "exam": "March Public Exam",
             "part": part,
             "marks": marks,
@@ -414,7 +429,7 @@ def extract_questions_from_pdf(pdf_path: pathlib.Path, year: str, subject: str) 
             "question_en": raw_en,
             "question_ta": converted_ta,
             "options": clean_options,
-            "answer": clean_options[0] if (clean_options and q_type == "MCQ") else None,
+            "answer": None,
             "chapter": None,
             "topic": None,
             "difficulty": "Medium",
@@ -423,10 +438,9 @@ def extract_questions_from_pdf(pdf_path: pathlib.Path, year: str, subject: str) 
             "page": approx_page,
             "has_diagram": has_diagram,
             "repeat_count": 1,
-            "years_appeared": [int(year)],
+            "years_appeared": [int(year) if str(year).isdigit() else 2024],
         })
 
-    doc.close()
     return extracted
 
 
@@ -622,7 +636,7 @@ def deduplicate_questions(existing: List[Dict[str, Any]], incoming: List[Dict[st
     Maintains one canonical record, incrementing repeat_count and recording years_appeared.
     """
     def clean_text(t: str) -> str:
-        return re.sub(r"[^a-zA-Z0-9]", "", t.lower())[:80]
+        return re.sub(r"[^\w\u0b80-\u0bff]", "", t.lower())[:80]
 
     def dedup_key(q: Dict[str, Any]) -> str:
         ct = clean_text(q.get("question_en", ""))
@@ -760,6 +774,13 @@ def ingest_all(force: bool = False, max_files: Optional[int] = None) -> Dict[str
     manifest["total_files_found"] = len(all_pdf_files)
     manifest["failed_files"] = failed_files
     save_manifest(manifest)
+
+    # Invalidate cached dataset in paper_generator so next request sees updated questions
+    try:
+        from backend.services import paper_generator
+        paper_generator._QUESTIONS_CACHE = None
+    except Exception:
+        pass
 
     return get_dataset_status()
 

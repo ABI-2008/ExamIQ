@@ -40,13 +40,10 @@ LIGATURE_MAP = {
     "y": "தூ",
     "¦": "பு",
     "â": "ஜி",
-    "á": "ஞ",
-    "ê": "ஷ",
     "ë": "ஷி",
     "ì": "ஷீ",
     "í": "ஷு",
     "î": "ஷூ",
-    "ï": "ஹ",
 }
 
 CONSONANT_MAP = {
@@ -168,7 +165,7 @@ def convert_bamini_to_unicode(text: Optional[str]) -> str:
 
     # If already native Unicode Tamil
     tamil_count = sum(1 for c in text if "\u0b80" <= c <= "\u0bff")
-    if tamil_count > 15 and tamil_count > len(text) * 0.4:
+    if tamil_count > 0 and tamil_count >= len(text) * 0.3:
         return text.strip()
 
     t = text

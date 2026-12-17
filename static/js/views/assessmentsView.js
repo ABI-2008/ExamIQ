@@ -62,7 +62,7 @@ export function bindAssessmentsEvents() {
     const title = document.getElementById('new-assess-name').value;
     const marks = Number(document.getElementById('new-assess-marks').value);
     appState.assessments.push({
-      id: `UT-${appState.assessments.length + 1}`,
+      id: `UT-${Date.now().toString(36).toUpperCase()}`,
       name: title || `Unit Test ${appState.assessments.length + 1}`,
       marks,
       duration: `${marks === 10 ? 20 : marks === 20 ? 40 : 45} mins`,

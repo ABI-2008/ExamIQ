@@ -21,10 +21,10 @@ function getFilteredQuestions() {
     if (qbState.search) {
       const sq = qbState.search.toLowerCase();
       return (
-        q.questionEn.toLowerCase().includes(sq) ||
-        q.questionTa.toLowerCase().includes(sq) ||
-        q.code.toLowerCase().includes(sq) ||
-        q.topic.toLowerCase().includes(sq)
+        (q.questionEn || '').toLowerCase().includes(sq) ||
+        (q.questionTa || '').toLowerCase().includes(sq) ||
+        (q.code || '').toLowerCase().includes(sq) ||
+        (q.topic || '').toLowerCase().includes(sq)
       );
     }
     return true;
@@ -78,7 +78,7 @@ function renderQuestionCardsInto(container, filtered) {
     setVisible(card, '[data-el="q-rubric-panel"]', isExpanded);
     if (isExpanded) {
       const rubricList = qs(card, '[data-el="q-rubric-list"]');
-      q.rubric.forEach((r) => {
+      (q.rubric || []).forEach((r) => {
         const row = cloneTemplate('tpl-qb-rubric-row');
         setText(row, '[data-el="step-text"]', r.step);
         setText(row, '[data-el="step-marks"]', `${r.marks} M`);
@@ -115,10 +115,11 @@ function bindQuestionCardEvents() {
       const text = q ? `${q.questionEn}\nAnswer: ${q.answerKey}` : code;
       try {
         await navigator.clipboard.writeText(text);
+        showToast(`LaTeX markup copied for ${code}`, 'success');
       } catch (err) {
         console.warn('Clipboard fallback:', err);
+        showToast('Clipboard access blocked by browser', 'warning');
       }
-      showToast(`LaTeX markup copied for ${code}`, 'success');
     });
   });
 
@@ -283,11 +284,15 @@ export function bindQuestionBankEvents() {
       status: 'Approved'
     };
 
-    await apiClient.addQuestion(created);
-    appState.questions.unshift(created);
-    appState.expandedQuestion = created.id;
-    qbState.addModalOpen = false;
-    showToast('New Question Added & Approved into State Question Bank!', 'success');
-    triggerRender();
+    try {
+      await apiClient.addQuestion(created);
+      appState.questions.unshift(created);
+      appState.expandedQuestion = created.id;
+      qbState.addModalOpen = false;
+      showToast('New Question Added & Approved into State Question Bank!', 'success');
+      triggerRender();
+    } catch (err) {
+      showToast(err.message || 'Failed to add question', 'error');
+    }
   });
 }

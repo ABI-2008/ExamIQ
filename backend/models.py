@@ -3,7 +3,7 @@ Pydantic Request & Response Schemas for ExamIQ Backend
 Conforms strictly to frontend API contract specifications.
 """
 
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, Field
 
 
@@ -57,6 +57,7 @@ class UserUpdateRequest(BaseModel):
     name: Optional[str] = None
     role: Optional[str] = None
     allowedSubjects: Optional[List[str]] = None
+    classesAssigned: Optional[List[str]] = None
     password: Optional[str] = None
 
 
@@ -81,7 +82,7 @@ class SubtopicStatusRequest(BaseModel):
     classId: str = "12-A"
     subject: Optional[str] = None
     subtopicId: str
-    newStatus: str
+    newStatus: Literal["not_started", "in_progress", "completed", "revised"]
     completionDate: Optional[str] = None
 
 
@@ -186,7 +187,7 @@ class ScanUploadRequest(BaseModel):
 
 
 class EvaluationApproveRequest(BaseModel):
-    finalApprovedMarks: float
+    finalApprovedMarks: float = Field(..., ge=0.0)
     teacherAdjustmentNotes: Optional[str] = ""
     teacherId: Optional[str] = "T-TN-48291"
 

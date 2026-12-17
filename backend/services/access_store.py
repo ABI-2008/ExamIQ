@@ -7,12 +7,14 @@ multi-subject assignments, and session token resolution.
 import hashlib
 import hmac
 import json
+import os
 import pathlib
 import secrets
+import tempfile
 import time
 import uuid
 from threading import Lock
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / "data"
 USERS_FILE = DATA_DIR / "users.json"
@@ -236,22 +238,23 @@ def _normalize_subjects(subjects: Optional[List[str]], role: str) -> List[str]:
 class AccessStore:
     """Thread-safe persistent user registry and token session store."""
 
+    TOKEN_TTL_SECONDS = 24 * 3600
+
     def __init__(self, users_path: pathlib.Path = USERS_FILE):
         self._path = users_path
         self._lock = Lock()
-        self._tokens: Dict[str, str] = {}
+        self._tokens: Dict[str, Tuple[str, float]] = {}
         self._users: Dict[str, Dict[str, Any]] = {}
         self._load_or_seed()
 
     def _load_or_seed(self) -> None:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        self._path.parent.mkdir(parents=True, exist_ok=True)
         if self._path.exists():
             try:
                 with open(self._path, "r", encoding="utf-8") as f:
                     raw = json.load(f)
                 if isinstance(raw, dict) and raw:
                     self._users = raw
-                    # Ensure primary admin always exists with full catalog and default subject staff exist
                     dirty = False
                     if "admin@gmail.com" not in self._users:
                         self._seed_entry(DEFAULT_USERS_SEED[0])
@@ -268,8 +271,8 @@ class AccessStore:
                     if dirty:
                         self._save()
                     return
-            except Exception:
-                pass
+            except Exception as exc:
+                raise RuntimeError(f"Failed to load users store at {self._path}: {exc}") from exc
 
         for entry in DEFAULT_USERS_SEED:
             self._seed_entry(entry)
@@ -296,8 +299,15 @@ class AccessStore:
 
     def _save(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self._path, "w", encoding="utf-8") as f:
-            json.dump(self._users, f, indent=2, ensure_ascii=False)
+        fd, tmp_path = tempfile.mkstemp(dir=str(self._path.parent), prefix=".users_", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self._users, f, indent=2, ensure_ascii=False)
+            os.replace(tmp_path, self._path)
+        except Exception:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+            raise
 
     @staticmethod
     def _public_user(u: Dict[str, Any]) -> Dict[str, Any]:
@@ -317,6 +327,18 @@ class AccessStore:
             "isSystemProtected": bool(u.get("isSystemProtected", False)),
         }
 
+    def _prune_expired_tokens_locked(self, now: float) -> None:
+        expired = [tok for tok, (_, exp) in self._tokens.items() if exp <= now]
+        for tok in expired:
+            del self._tokens[tok]
+
+    def _issue_token_locked(self, norm_email: str) -> str:
+        now = time.time()
+        self._prune_expired_tokens_locked(now)
+        token = f"examiq_{secrets.token_urlsafe(32)}"
+        self._tokens[token] = (norm_email, now + self.TOKEN_TTL_SECONDS)
+        return token
+
     def authenticate(self, email: str, password: str, school_code: Optional[str] = None) -> Optional[Dict[str, Any]]:
         norm_email = (email or "").strip().lower()
         with self._lock:
@@ -324,21 +346,44 @@ class AccessStore:
             if not user or not verify_password(password or "", user.get("passwordHash", "")):
                 return None
             pub = self._public_user(user)
-            if school_code:
-                pub["schoolId"] = school_code
-            token = f"jwt_examiq_{uuid.uuid4().hex[:16]}_{int(time.time())}"
-            self._tokens[token] = norm_email
+            token = self._issue_token_locked(norm_email)
             return {"token": token, "user": pub}
+
+    def issue_token_for_email(self, email: str) -> Optional[Dict[str, Any]]:
+        norm_email = (email or "").strip().lower()
+        with self._lock:
+            user = self._users.get(norm_email)
+            if not user:
+                return None
+            token = self._issue_token_locked(norm_email)
+            return {"token": token, "user": self._public_user(user)}
+
+    def revoke_token(self, auth_header: Optional[str]) -> bool:
+        if not auth_header:
+            return False
+        parts = auth_header.strip().split(None, 1)
+        if len(parts) != 2 or parts[0].lower() != "bearer":
+            return False
+        token = parts[1].strip()
+        with self._lock:
+            return self._tokens.pop(token, None) is not None
 
     def resolve_token(self, auth_header: Optional[str]) -> Optional[Dict[str, Any]]:
         if not auth_header:
             return None
-        token = auth_header.replace("Bearer ", "").strip()
+        parts = auth_header.strip().split(None, 1)
+        if len(parts) != 2 or parts[0].lower() != "bearer":
+            return None
+        token = parts[1].strip()
         if not token:
             return None
         with self._lock:
-            email = self._tokens.get(token)
-            if not email:
+            entry = self._tokens.get(token)
+            if not entry:
+                return None
+            email, exp = entry
+            if exp <= time.time():
+                self._tokens.pop(token, None)
                 return None
             user = self._users.get(email)
             return self._public_user(user) if user else None
@@ -422,12 +467,17 @@ class AccessStore:
                 record["initials"] = _make_initials(record["name"])
 
             record["role"] = new_role
-            if allowed_subjects is not None:
+            if new_role == "admin":
+                record["allowedSubjects"] = list(SUBJECTS_CATALOG)
+                record["department"] = "Administration"
+            elif allowed_subjects is not None:
                 subjects = _normalize_subjects(allowed_subjects, new_role)
-                if new_role != "admin" and not subjects:
+                if not subjects:
                     raise ValueError("Staff account must have at least one allowed subject")
                 record["allowedSubjects"] = subjects
-                record["department"] = "Administration" if new_role == "admin" else f"Department of {', '.join(subjects)}"
+                record["department"] = f"Department of {', '.join(subjects)}"
+            elif not record.get("allowedSubjects"):
+                raise ValueError("Staff account must have at least one allowed subject")
 
             if password and password.strip():
                 if len(password.strip()) < 4:
@@ -448,7 +498,7 @@ class AccessStore:
 
             removed = self._public_user(self._users.pop(norm_email))
             # Revoke active tokens for deleted user
-            stale = [tok for tok, em in self._tokens.items() if em == norm_email]
+            stale = [tok for tok, (em, _) in self._tokens.items() if em == norm_email]
             for tok in stale:
                 self._tokens.pop(tok, None)
             self._save()

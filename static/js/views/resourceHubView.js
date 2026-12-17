@@ -37,6 +37,7 @@ export function renderResourceHubView() {
     if (rhState.stream === 'academic' && r.type.includes('Vocational')) return false;
     if (rhState.medium === 'ta' && !r.title.includes('Tamil') && !r.title.includes('தமிழ்') && !r.titleTamil?.includes('தமிழ்')) return false;
     if (rhState.medium === 'en' && !r.title.includes('English') && !r.title.includes('March 2024') && !r.title.includes(activeSubj)) return false;
+    if (rhState.year && rhState.year !== 'all' && !String(r.edition || r.title || '').includes(rhState.year)) return false;
     return true;
   });
 
@@ -179,35 +180,43 @@ export function bindResourceHubEvents() {
 
   document.getElementById('form-import-resource')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const epoch = appState.sessionEpoch;
     const title = document.getElementById('imp-res-title')?.value?.trim() || 'Imported Document';
     const type = document.getElementById('imp-res-type')?.value || 'SCERT Model Paper';
     const medium = document.getElementById('imp-res-medium')?.value || 'Bilingual (Tamil & English)';
     rhState.importing = true;
     triggerRender();
     showToast('Uploading document to OCR engine...', 'info');
-    await apiClient.importResource({ title, type, medium });
-    setTimeout(() => {
-      appState.resources.unshift({
-        id: `res-imp-${Date.now().toString().slice(-4)}`,
-        title,
-        titleTamil: title,
-        type,
-        code: `TN-IMP-${Math.floor(1000 + Math.random() * 9000)}`,
-        edition: '2026 Imported',
-        publisher: 'School Curricular Upload (OCR Verified)',
-        chaptersCount: 5,
-        totalPages: 24,
-        fileSize: '4.8 MB',
-        ocrStatus: 'OCR Completed (99.1%)',
-        confidence: 99.1,
-        allowedForAI: true,
-        badgeColor: '#3525cd'
-      });
+    try {
+      await apiClient.importResource({ title, type, medium });
+      setTimeout(() => {
+        if (epoch !== appState.sessionEpoch) return;
+        appState.resources.unshift({
+          id: `res-imp-${Date.now().toString().slice(-4)}`,
+          title,
+          titleTamil: title,
+          type,
+          code: `TN-IMP-${Math.floor(1000 + Math.random() * 9000)}`,
+          edition: '2026 Imported',
+          publisher: 'School Curricular Upload (OCR Verified)',
+          chaptersCount: 5,
+          totalPages: 24,
+          fileSize: '4.8 MB',
+          ocrStatus: 'OCR Completed (99.1%)',
+          confidence: 99.1,
+          allowedForAI: true,
+          badgeColor: '#3525cd'
+        });
+        rhState.importing = false;
+        rhState.importModalOpen = false;
+        showToast('Document OCR Complete! 34 new questions indexed into Question Bank.', 'success');
+        triggerRender();
+      }, 700);
+    } catch (err) {
       rhState.importing = false;
-      rhState.importModalOpen = false;
-      showToast('Document OCR Complete! 34 new questions indexed into Question Bank.', 'success');
+      showToast(err.message || 'Failed to import resource', 'error');
       triggerRender();
-    }, 700);
+    }
   });
 
   document.querySelectorAll('[data-preview-res]').forEach((btn) => {

@@ -7,9 +7,10 @@ Tamil Nadu State Board Class 12 patterns and curriculum progress locks.
 import time
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, File, Form, Header, HTTPException, Query, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from backend.database import db
 from backend.models import PaperGenerateRequest, PaperRegenerateRequest
-from backend.services.access_store import access_store
+from backend.routers.deps import require_caller, require_subject_access, safe_filename_part
 from backend.services.format_parser import (
     extract_text_from_upload,
     paper_format_store,
@@ -17,6 +18,8 @@ from backend.services.format_parser import (
 )
 from backend.services.paper_generator import generate_exam_paper, swap_question_in_paper
 from backend.services.paper_exporter import export_paper_to_pdf, export_paper_to_docx
+
+MAX_FORMAT_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 
 router = APIRouter(prefix="/papers", tags=["AI Question Paper Generator"])
 
@@ -218,14 +221,11 @@ def _infer_subject_from_paper_id(paper_id: str) -> str:
 
 @router.get("/formats", summary="List Uploaded Question Paper Formats (PDF / Word)")
 async def list_paper_formats(authorization: Optional[str] = Header(None)):
-    caller = access_store.resolve_token(authorization)
-    if caller:
-        formats = paper_format_store.list_formats(
-            allowed_subjects=caller.get("allowedSubjects", []),
-            is_admin=(caller.get("role") == "admin"),
-        )
-    else:
-        formats = paper_format_store.list_formats(is_admin=True)
+    caller = require_caller(authorization)
+    formats = paper_format_store.list_formats(
+        allowed_subjects=caller.get("allowedSubjects", []),
+        is_admin=(caller.get("role") == "admin"),
+    )
     return {"total": len(formats), "formats": formats}
 
 
@@ -236,21 +236,21 @@ async def upload_paper_format(
     subject: str = Form("Physics"),
     authorization: Optional[str] = Header(None),
 ):
-    caller = access_store.resolve_token(authorization)
-    if caller and caller.get("role") != "admin":
-        # Staff can only upload formats for their own role/email and their allotted subjects
-        allowed = {s.lower() for s in caller.get("allowedSubjects", [])}
-        if subject.strip().lower() not in allowed:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"You are not authorized to upload formats for '{subject}'",
-            )
-        if targetRole.strip().lower() not in (caller.get("email", "").lower(), caller.get("role", "").lower(), "staff"):
-            targetRole = caller.get("email") or caller.get("role") or "staff"
+    caller = require_caller(authorization)
+    require_subject_access(caller, subject)
+    if caller.get("role") != "admin":
+        targetRole = caller.get("email") or caller.get("role") or "staff"
 
-    raw_bytes = await file.read()
+    raw_bytes = await file.read(MAX_FORMAT_UPLOAD_BYTES + 1)
+    if len(raw_bytes) > MAX_FORMAT_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Uploaded format file exceeds 10 MB limit",
+        )
     try:
-        file_type, extracted_text = extract_text_from_upload(file.filename or "", raw_bytes)
+        file_type, extracted_text = await run_in_threadpool(
+            extract_text_from_upload, file.filename or "", raw_bytes
+        )
         parsed = parse_paper_format_text(
             text=extracted_text,
             subject=subject,
@@ -265,11 +265,11 @@ async def upload_paper_format(
         filename=file.filename or "uploaded_format",
         file_type=file_type,
         parsed=parsed,
-        uploaded_by=(caller.get("name") if caller else "Administrator"),
+        uploaded_by=caller["name"],
     )
 
     db.add_audit_log(
-        user=(caller.get("name") if caller else "Administrator"),
+        user=caller["name"],
         action=f"Uploaded {file_type.upper()} paper format '{saved['filename']}' for role '{saved['targetRole']}' ({saved['subject']}, {saved['totalMarks']}M)",
     )
     return {"status": "uploaded", "format": saved}
@@ -277,19 +277,22 @@ async def upload_paper_format(
 
 @router.delete("/formats/{format_id}", summary="Delete / Reset Uploaded Question Paper Format")
 async def delete_paper_format(format_id: str, authorization: Optional[str] = Header(None)):
-    caller = access_store.resolve_token(authorization)
+    caller = require_caller(authorization)
     existing = next((f for f in paper_format_store.list_formats(is_admin=True) if f["formatId"] == format_id), None)
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Format not found")
 
-    if caller and caller.get("role") != "admin":
-        allowed = {s.lower() for s in caller.get("allowedSubjects", [])}
-        if existing["subject"].lower() not in allowed:
+    if caller.get("role") != "admin":
+        require_subject_access(caller, existing.get("subject"))
+        owner_role = (existing.get("targetRole") or "").lower()
+        if owner_role not in (caller.get("email", "").lower(), caller.get("role", "").lower()):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to delete this format")
 
     removed = paper_format_store.delete_format(format_id)
+    if not removed:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Format not found")
     db.add_audit_log(
-        user=(caller.get("name") if caller else "Administrator"),
+        user=caller["name"],
         action=f"Removed uploaded paper format '{removed['filename']}' ({removed['targetRole']} / {removed['subject']})",
     )
     return {"status": "deleted", "formatId": format_id}
@@ -301,43 +304,43 @@ async def generate_paper(payload: PaperGenerateRequest, authorization: Optional[
     Generates a balanced question paper conforming strictly to TN State Board pattern
     (or the active user/role's uploaded PDF/Word format) while enforcing Rule 1.
     """
-    caller = access_store.resolve_token(authorization)
+    caller = require_caller(authorization)
     subject = detect_subject_from_request(payload)
-
-    if caller and caller.get("role") != "admin":
-        allowed = {s.lower() for s in caller.get("allowedSubjects", [])}
-        if subject.lower() not in allowed:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Access denied: '{subject}' is not allotted to your account",
-            )
+    require_subject_access(caller, subject)
 
     lock_enforced = payload.taughtTopicsOnly if payload.taughtTopicsOnly is not None else db.lock_active
     enrichment_allowed = payload.enrichmentPreviewAllowed if payload.enrichmentPreviewAllowed is not None else db.enrichment_preview_allowed
-    include_pub = payload.includePublicExamQuestions if payload.includePublicExamQuestions is not None else (
-        payload.includePublicExamArchives if payload.includePublicExamArchives is not None else True
-    )
     if payload.includePublicExamArchive is not None:
         include_pub = payload.includePublicExamArchive
+    elif payload.includePublicExamArchives is not None:
+        include_pub = payload.includePublicExamArchives
+    elif payload.includePublicExamQuestions is not None:
+        include_pub = payload.includePublicExamQuestions
+    else:
+        include_pub = True
 
     total_marks = payload.totalMarks or 50
     duration = payload.durationMinutes or (payload.duration or 90)
+    book_back_ratio = (
+        int(round(payload.includeBookBackRatio * 100))
+        if payload.includeBookBackRatio is not None and payload.bookBackRatio is None
+        else (payload.bookBackRatio if payload.bookBackRatio is not None else 60)
+    )
 
     custom_format = None
     if payload.useUploadedFormat is not False:
         if payload.uploadedFormat and isinstance(payload.uploadedFormat, dict):
             custom_format = payload.uploadedFormat
         else:
-            u_email = (caller.get("email") if caller else None) or payload.userEmail
-            u_role = (caller.get("role") if caller else None) or payload.userRole
             custom_format = paper_format_store.resolve_format(
                 subject=subject,
-                user_email=u_email,
-                user_role=u_role,
+                user_email=caller.get("email"),
+                user_role=caller.get("role"),
             )
 
     try:
-        paper = generate_exam_paper(
+        paper = await run_in_threadpool(
+            generate_exam_paper,
             subject=subject,
             title=payload.title or f"Class 12 Examination — {subject}",
             class_id=payload.classId or "12-A",
@@ -347,231 +350,165 @@ async def generate_paper(payload: PaperGenerateRequest, authorization: Optional[
             taught_topics_only=lock_enforced,
             enrichment_preview_allowed=enrichment_allowed,
             include_public_archive=include_pub,
-            book_back_ratio=payload.bookBackRatio or 60,
+            book_back_ratio=book_back_ratio,
             difficulty_mix=payload.difficultyMix,
             custom_format=custom_format,
         )
-    except Exception as e:
-        # Fallback to internal curated template if dataset is unavailable
-        paper_id = f"TN-HSC-PAPER-{int(time.time()) % 10000:04d}"
-        taught_chapters = [
-            c for c in db.syllabus
-            if c.get("status") in ("completed", "partially_completed")
-        ]
-        eligible_count = len(taught_chapters) if lock_enforced else len(db.syllabus)
-        excluded_topics = [
-            "5.1 - 5.4 Conics",
-            "6.1 - 6.4 Vector Algebra",
-            "7.1 - 7.5 Differential Calculus"
-        ] if lock_enforced else []
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid uploadedFormat structure: missing {exc}",
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to generate question paper: {exc}",
+        )
 
-        paper = {
-            "paperId": paper_id,
-            "title": payload.title or "Class 12 Mid-Term Examination — Mathematics",
-            "academicYear": "2026",
-            "subject": f"{subject} (வகுப்பு 12)",
-            "subjectRaw": subject,
-            "totalMarks": total_marks,
-            "durationMinutes": duration,
-            "lockEnforced": lock_enforced,
-            "eligibleChaptersCount": eligible_count,
-            "excludedUntaughtTopics": excluded_topics,
-            "sections": [
-                {
-                    "name": "Part I (பகுதி I)",
-                    "instructions": "Answer all questions. Each question carries 1 mark.",
-                    "totalMarks": 10,
-                    "questionType": "MCQ (1 Mark)",
-                    "questions": PART1_MCQS
-                },
-                {
-                    "name": "Part II (பகுதி II)",
-                    "instructions": "Answer any 3 questions. Question No. 6 is compulsory. (2 Marks each)",
-                    "totalMarks": 10,
-                    "questionType": "Short Answer (2 Marks)",
-                    "questions": PART2_SHORT
-                },
-                {
-                    "name": "Part III (பகுதி III)",
-                    "instructions": "Answer any 2 questions. (3 Marks each)",
-                    "totalMarks": 15,
-                    "questionType": "Brief Answer (3 Marks)",
-                    "questions": PART3_BRIEF
-                },
-                {
-                    "name": "Part IV (பகுதி IV)",
-                    "instructions": "Answer all questions, choosing either (a) or (b). (5 Marks each)",
-                    "totalMarks": 15,
-                    "questionType": "Long Answer (5 Marks)",
-                    "questions": PART4_LONG
-                }
-            ],
-            "stepwiseMarkingScheme": [
-                {"question": "Q1", "scheme": "Correct formula |adj A| = |A|^(n-1)", "marks": 1.0},
-                {"question": "Q4", "scheme": "Row operations R2 -> 2R2 + R1 and rank calculation", "marks": 2.0},
-                {"question": "Q8", "scheme": "Determinants Delta, Delta_x, Delta_y and solution", "marks": 3.0},
-                {"question": "Q9", "scheme": "Stepwise derivation A^-1 = (1/9) A^T", "marks": 5.0}
-            ],
-            "ai_status": "fallback"
-        }
-
-    # Store generated paper in database
-    db.generated_papers[paper["paperId"]] = paper
+    db.save_generated_paper(paper)
     db.add_audit_log(
-        user="System AI Engine",
-        action=f"Generated Question Paper '{paper['paperId']}' ({total_marks} Marks, Subject: {subject}, Lock: {'Enforced' if lock_enforced else 'Disabled'})"
+        user=caller["name"],
+        action=f"Generated Question Paper '{paper['paperId']}' ({total_marks} Marks, Subject: {subject}, Lock: {'Enforced' if lock_enforced else 'Disabled'})",
     )
-
     return paper
 
 
 @router.post("/regenerate-question", summary="Swap / Regenerate Individual Question in Paper")
-async def regenerate_question(payload: PaperRegenerateRequest):
+async def regenerate_question(payload: PaperRegenerateRequest, authorization: Optional[str] = Header(None)):
     """
     Swaps an individual question in the paper with an equivalent question testing
     the same concept/marks from the past-paper dataset, preventing duplicates.
     """
+    caller = require_caller(authorization)
     paper = db.generated_papers.get(payload.paperId)
-    replacement = None
+    if not paper:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Paper '{payload.paperId}' not found")
 
-    if paper:
-        replacement = swap_question_in_paper(
-            paper=paper,
-            current_q_id_or_no=payload.currentQuestionId,
-            reason=payload.reason or "User requested variant",
+    require_subject_access(caller, paper.get("subjectRaw") or payload.subject)
+    replacement = await run_in_threadpool(
+        swap_question_in_paper,
+        paper=paper,
+        current_q_id_or_no=payload.currentQuestionId,
+        reason=payload.reason or "User requested variant",
+    )
+    if not replacement:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No alternative question available for '{payload.currentQuestionId}' in paper '{payload.paperId}'",
         )
 
-    if not replacement:
-        from backend.services.paper_generator import clean_option_text, clean_question_text, load_questions_dataset, rule_based_marking_scheme
-        target_subj = payload.subject or (paper.get("subjectRaw") if paper else None) or _infer_subject_from_paper_id(payload.paperId)
-        pool = [
-            q for q in load_questions_dataset()
-            if (q.get("subject") or "").lower() == target_subj.lower()
-            and (payload.marks is None or q.get("marks") == payload.marks)
-        ]
-        if pool:
-            import random
-            cand = random.choice(pool)
-            rubric = rule_based_marking_scheme(cand)
-            replacement = {
-                "id": cand["id"],
-                "no": int(payload.currentQuestionId) if str(payload.currentQuestionId).isdigit() else 1,
-                "number": int(payload.currentQuestionId) if str(payload.currentQuestionId).isdigit() else 1,
-                "textEn": clean_question_text(cand.get("question_en", "")),
-                "textTa": clean_question_text(cand.get("question_ta", "")),
-                "marks": cand.get("marks", payload.marks or 2),
-                "type": cand.get("question_type", "Short"),
-                "options": [clean_option_text(o) for o in cand.get("options", []) if clean_option_text(o)],
-                "chapter": cand.get("chapter", target_subj),
-                "answer": cand.get("answer") or "Verified board answer key",
-                "markingScheme": rubric,
-                "source": f"past-paper:{cand.get('year', 2024)}",
-            }
-        else:
-            replacement = {
-                "id": "Q-MAT-0103",
-                "no": 4,
-                "number": 4,
-                "textEn": "Solve the system of linear equations by Cramer's rule: 3x + 3y - z = 11, 2x - y + 2z = 9, 4x + 3y + 2z = 25.",
-                "textTa": "கிரேமரின் விதியைப் பயன்படுத்தி சமன்பாடுகளின் தொகுப்பைத் தீர்க்க: 3x + 3y - z = 11, 2x - y + 2z = 9, 4x + 3y + 2z = 25.",
-                "marks": 5,
-                "type": "Long Answer",
-                "chapter": "Ch 1: Matrices",
-                "answer": "x = 2, y = 3, z = 4",
-                "source": "past-paper:2024"
-            }
-
     db.add_audit_log(
-        user="Teacher (T-TN-48291)",
-        action=f"Swapped question '{payload.currentQuestionId}' in paper '{payload.paperId}'. Reason: {payload.reason or 'User requested'}"
+        user=caller["name"],
+        action=f"Swapped question '{payload.currentQuestionId}' in paper '{payload.paperId}'. Reason: {payload.reason or 'User requested'}",
     )
-
-    return {
-        "status": "success",
-        "replacementQuestion": replacement
-    }
+    return {"status": "success", "replacementQuestion": replacement}
 
 
 @router.get("/{paper_id}/export/pdf", summary="Export Question Paper or Answer Key to PDF")
 async def export_pdf(
     paper_id: str,
-    include_answers: bool = Query(False, description="Whether to include answer key and marking schemes")
+    include_answers: bool = Query(False, description="Whether to include answer key and marking schemes"),
+    authorization: Optional[str] = Header(None),
 ):
     """
     Exports the generated question paper (or answer key) as an A4 PDF document
     with embedded Noto Sans Tamil typography.
     """
+    caller = require_caller(authorization)
     paper = db.generated_papers.get(paper_id)
     if not paper:
-        inferred_subj = _infer_subject_from_paper_id(paper_id)
-        paper = generate_exam_paper(inferred_subj, total_marks=50)
-        paper["paperId"] = paper_id
-        db.generated_papers[paper_id] = paper
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Paper '{paper_id}' not found")
+    require_subject_access(caller, paper.get("subjectRaw"))
 
-    pdf_bytes = export_paper_to_pdf(paper, include_answers=include_answers)
-    filename = f"{paper_id}_{'AnswerKey' if include_answers else 'Paper'}.pdf"
+    pdf_bytes = await run_in_threadpool(export_paper_to_pdf, paper, include_answers=include_answers)
+    safe_id = safe_filename_part(paper_id, "ExamIQ-Paper")
+    filename = f"{safe_id}_{'AnswerKey' if include_answers else 'Paper'}.pdf"
 
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
 @router.post("/export/pdf", summary="Export Provided Paper JSON directly to PDF")
 async def export_pdf_from_payload(
     paper: Dict[str, Any],
-    include_answers: bool = Query(False, description="Whether to include answer key and marking schemes")
+    include_answers: bool = Query(False, description="Whether to include answer key and marking schemes"),
+    authorization: Optional[str] = Header(None),
 ):
     """Exports a client-held generated paper object directly to A4 PDF."""
-    paper_id = paper.get("paperId", "ExamIQ-Paper")
-    db.generated_papers[paper_id] = paper
-    pdf_bytes = export_paper_to_pdf(paper, include_answers=include_answers)
-    filename = f"{paper_id}_{'AnswerKey' if include_answers else 'Paper'}.pdf"
+    caller = require_caller(authorization)
+    if not isinstance(paper, dict) or not isinstance(paper.get("sections"), list):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid paper payload: 'sections' list is required")
+    require_subject_access(caller, paper.get("subjectRaw"))
+
+    try:
+        pdf_bytes = await run_in_threadpool(export_paper_to_pdf, paper, include_answers=include_answers)
+    except (TypeError, ValueError, KeyError, AttributeError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid paper payload: {exc}")
+
+    safe_id = safe_filename_part(paper.get("paperId", "ExamIQ-Paper"), "ExamIQ-Paper")
+    filename = f"{safe_id}_{'AnswerKey' if include_answers else 'Paper'}.pdf"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
 @router.get("/{paper_id}/export/docx", summary="Export Question Paper or Answer Key to DOCX")
 async def export_docx(
     paper_id: str,
-    include_answers: bool = Query(False, description="Whether to include answer key and marking schemes")
+    include_answers: bool = Query(False, description="Whether to include answer key and marking schemes"),
+    authorization: Optional[str] = Header(None),
 ):
     """
     Exports the generated question paper (or answer key) as a formatted Microsoft Word document (.docx).
     """
+    caller = require_caller(authorization)
     paper = db.generated_papers.get(paper_id)
     if not paper:
-        inferred_subj = _infer_subject_from_paper_id(paper_id)
-        paper = generate_exam_paper(inferred_subj, total_marks=50)
-        paper["paperId"] = paper_id
-        db.generated_papers[paper_id] = paper
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Paper '{paper_id}' not found")
+    require_subject_access(caller, paper.get("subjectRaw"))
 
-    docx_bytes = export_paper_to_docx(paper, include_answers=include_answers)
-    filename = f"{paper_id}_{'AnswerKey' if include_answers else 'Paper'}.docx"
+    docx_bytes = await run_in_threadpool(export_paper_to_docx, paper, include_answers=include_answers)
+    safe_id = safe_filename_part(paper_id, "ExamIQ-Paper")
+    filename = f"{safe_id}_{'AnswerKey' if include_answers else 'Paper'}.docx"
 
     return Response(
         content=docx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
 @router.post("/export/docx", summary="Export Provided Paper JSON directly to DOCX")
 async def export_docx_from_payload(
     paper: Dict[str, Any],
-    include_answers: bool = Query(False, description="Whether to include answer key and marking schemes")
+    include_answers: bool = Query(False, description="Whether to include answer key and marking schemes"),
+    authorization: Optional[str] = Header(None),
 ):
     """Exports a client-held generated paper object directly to Microsoft Word (.docx)."""
-    paper_id = paper.get("paperId", "ExamIQ-Paper")
-    db.generated_papers[paper_id] = paper
-    docx_bytes = export_paper_to_docx(paper, include_answers=include_answers)
-    filename = f"{paper_id}_{'AnswerKey' if include_answers else 'Paper'}.docx"
+    caller = require_caller(authorization)
+    if not isinstance(paper, dict) or not isinstance(paper.get("sections"), list):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid paper payload: 'sections' list is required")
+    require_subject_access(caller, paper.get("subjectRaw"))
+
+    try:
+        docx_bytes = await run_in_threadpool(export_paper_to_docx, paper, include_answers=include_answers)
+    except (TypeError, ValueError, KeyError, AttributeError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid paper payload: {exc}")
+
+    safe_id = safe_filename_part(paper.get("paperId", "ExamIQ-Paper"), "ExamIQ-Paper")
+    filename = f"{safe_id}_{'AnswerKey' if include_answers else 'Paper'}.docx"
     return Response(
         content=docx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

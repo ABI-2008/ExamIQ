@@ -45,14 +45,17 @@ def extract_text_from_upload(filename: str, raw_bytes: bytes) -> Tuple[str, str]
         raise ValueError("Uploaded file is empty.")
 
     if ext == ".pdf":
+        doc = None
         try:
             doc = pymupdf.open(stream=raw_bytes, filetype="pdf")
             pages = [page.get_text("text") for page in doc]
-            doc.close()
             text = "\n".join(pages).strip()
             return "pdf", text
         except Exception as exc:
             raise ValueError(f"Could not read PDF file: {exc}") from exc
+        finally:
+            if doc is not None:
+                doc.close()
 
     if ext == ".docx":
         try:
@@ -171,7 +174,7 @@ def parse_paper_format_text(
         if m_any and ans_cnt is None:
             ans_cnt = _parse_int_or_word(m_any.group(1))
 
-        m_out_of = re.search(r"(?:out\s+of|from)\s+(\d+)", block, flags=re.IGNORECASE)
+        m_out_of = re.search(r"out\s+of\s+(\d+)", block, flags=re.IGNORECASE)
         if m_out_of:
             total_qs = int(m_out_of.group(1))
 
@@ -185,7 +188,10 @@ def parse_paper_format_text(
                 else:
                     total_qs = ans_cnt
 
-            is_either = ("either" in block.lower() or "or" in block.lower() and marks_per_q >= 5)
+            is_either = bool(
+                "either" in block.lower()
+                or (re.search(r"\bor\b", block, flags=re.IGNORECASE) and marks_per_q >= 5)
+            )
             has_comp = "compulsory" in block.lower()
             q_type = (
                 "MCQ" if marks_per_q == 1
@@ -250,7 +256,7 @@ class PaperFormatStore:
         self._load()
 
     def _load(self) -> None:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        self._path.parent.mkdir(parents=True, exist_ok=True)
         if self._path.exists():
             try:
                 with open(self._path, "r", encoding="utf-8") as f:
@@ -258,14 +264,23 @@ class PaperFormatStore:
                 if isinstance(data, list):
                     self._formats = data
                     return
-            except Exception:
-                pass
+            except Exception as exc:
+                raise RuntimeError(f"Failed to load paper formats at {self._path}: {exc}") from exc
         self._formats = []
 
     def _save(self) -> None:
+        import os
+        import tempfile
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self._path, "w", encoding="utf-8") as f:
-            json.dump(self._formats, f, indent=2, ensure_ascii=False)
+        fd, tmp_path = tempfile.mkstemp(dir=str(self._path.parent), prefix=".formats_", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self._formats, f, indent=2, ensure_ascii=False)
+            os.replace(tmp_path, self._path)
+        except Exception:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+            raise
 
     def save_uploaded_format(
         self,
@@ -345,6 +360,7 @@ class PaperFormatStore:
             ("staff" if role_l == "teacher" else role_l, subj_l),
             (email_l, "all"),
             (role_l, "all"),
+            ("staff" if role_l == "teacher" else role_l, "all"),
         ]
         for r_key, s_key in candidates:
             if not r_key:

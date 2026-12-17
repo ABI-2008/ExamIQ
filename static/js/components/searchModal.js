@@ -55,9 +55,9 @@ function populateSearchResults(container, term) {
   const questions = appState.questions
     .filter(
       (q) =>
-        q.questionEn.toLowerCase().includes(term) ||
-        q.questionTa.toLowerCase().includes(term) ||
-        q.code.toLowerCase().includes(term)
+        (q.questionEn || '').toLowerCase().includes(term) ||
+        (q.questionTa || '').toLowerCase().includes(term) ||
+        (q.code || '').toLowerCase().includes(term)
     )
     .slice(0, 3);
 

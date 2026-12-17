@@ -3,8 +3,6 @@ Authentication & EMIS Gateway Router
 Verifies credentials against the persistent AccessStore and returns role + subject permissions.
 """
 
-import time
-import uuid
 from typing import Optional
 from fastapi import APIRouter, Header, HTTPException, status
 from backend.database import db
@@ -111,29 +109,32 @@ async def get_me(authorization: Optional[str] = Header(None)):
     return {"status": "success", "user": user}
 
 
+@router.post("/logout", summary="Revoke Current Session Token")
+async def logout(authorization: Optional[str] = Header(None)):
+    access_store.revoke_token(authorization)
+    return {"status": "success"}
+
+
 @router.post("/emis-sso", summary="TN EMIS State Portal Single Sign-On Callback")
 async def emis_sso(payload: EmisSsoRequest):
     """
     Verifies state single sign-on token and initiates authorized session.
     """
-    if not payload.emisAuthCode:
+    code = (payload.emisAuthCode or "").strip()
+    if not code or len(code) < 8:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Missing EMIS authorization code",
+            detail="Invalid or missing EMIS authorization code",
         )
 
-    token = f"jwt_emis_sso_verified_{uuid.uuid4().hex[:12]}_{int(time.time())}"
-    user_info = {
-        "id": "T-TN-48291",
-        "email": "mathematics@gmail.com",
-        "name": "K. Meenakshi Sundaram",
-        "role": "staff",
-        "isAdmin": False,
-        "allowedSubjects": ["Mathematics"],
-        "schoolId": "33240100201",
-        "schoolName": "Govt Model HSS, Madurai",
-    }
+    issued = access_store.issue_token_for_email("mathematics@gmail.com")
+    if not issued:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="EMIS linked account not found",
+        )
 
+    user_info = issued["user"]
     db.add_audit_log(
         user=user_info["name"],
         action="Single Sign-On callback verified from TN EMIS portal",
@@ -141,53 +142,6 @@ async def emis_sso(payload: EmisSsoRequest):
 
     return {
         "status": "success",
-        "token": token,
+        "token": issued["token"],
         "user": user_info,
-    }
-
-
-@router.post("/register", response_model=LoginResponse, summary="Self-register a new Subject Teacher account")
-async def register_teacher(payload: TeacherRegisterRequest):
-    """
-    Creates a subject-scoped staff account with the teacher's email and chosen subject(s),
-    then immediately issues a session token redirecting them to that subject.
-    """
-    subjects = list(payload.allowedSubjects or [])
-    if payload.subject and payload.subject not in subjects:
-        subjects.insert(0, payload.subject)
-
-    try:
-        created = access_store.create_user(
-            email=payload.email,
-            password=payload.password,
-            name=payload.name,
-            role="staff",
-            allowed_subjects=subjects,
-            classes_assigned=payload.classesAssigned or ["12-A"],
-        )
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        )
-
-    auth_result = access_store.authenticate(
-        email=created["email"],
-        password=payload.password,
-    )
-    if not auth_result:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Account created but sign-in failed",
-        )
-
-    db.add_audit_log(
-        user=created["name"],
-        action=f"Teacher '{created['email']}' registered for subject(s): {', '.join(created.get('allowedSubjects', []))}",
-    )
-
-    return {
-        "status": "success",
-        "token": auth_result["token"],
-        "user": auth_result["user"],
     }

@@ -1,6 +1,6 @@
 import { apiClient } from '../api/client.js';
 import { SUBJECT_META } from '../data/subjectData.js';
-import { appState, showToast, t, triggerRender } from '../state.js';
+import { appState, escapeHtml, showToast, t, triggerRender } from '../state.js';
 import { cloneTemplate, downloadFile, downloadWordDocument, qs, setText, setVisible } from '../utils/dom.js';
 
 let tpAuditModalOpen = false;
@@ -240,16 +240,18 @@ export function bindTeachingProgressEvents() {
       (c.subtopics || []).forEach((s, idx) => {
         const statusBadge = s.status === 'completed'
           ? '<span style="color:#047857;font-weight:bold;">Completed</span>'
+          : s.status === 'revised'
+          ? '<span style="color:#0284c7;font-weight:bold;">Revised</span>'
           : s.status === 'in_progress'
           ? '<span style="color:#d97706;font-weight:bold;">In Progress</span>'
           : '<span style="color:#64748b;">Not Started</span>';
 
         tableRows += `<tr>
-          ${idx === 0 ? `<td rowspan="${c.subtopics.length}" style="vertical-align:top;background:#f8fafc;"><strong>${c.code}</strong><br><span style="font-size:8.5pt;">${c.title}</span></td>` : ''}
-          <td>${s.id}</td>
-          <td>${s.title}</td>
+          ${idx === 0 ? `<td rowspan="${c.subtopics.length}" style="vertical-align:top;background:#f8fafc;"><strong>${escapeHtml(c.code)}</strong><br><span style="font-size:8.5pt;">${escapeHtml(c.title)}</span></td>` : ''}
+          <td>${escapeHtml(s.id)}</td>
+          <td>${escapeHtml(s.title)}</td>
           <td class="text-center">${statusBadge}</td>
-          <td class="text-center">${s.taughtDate || '—'}</td>
+          <td class="text-center">${escapeHtml(s.taughtDate || '—')}</td>
         </tr>`;
       });
     });
@@ -257,9 +259,9 @@ export function bindTeachingProgressEvents() {
     const html = `
       <div class="header-box">
         <div class="meta">GOVERNMENT OF TAMIL NADU — STATE COUNCIL OF EDUCATIONAL RESEARCH AND TRAINING</div>
-        <h1>${school}</h1>
+        <h1>${escapeHtml(school)}</h1>
         <h2>CURRICULAR TEACHING PROGRESS &amp; ASSESSMENT LOCK REPORT</h2>
-        <div class="meta">Class: ${className} • Progress: ${taughtSub}/${totalSub} Topics (${taughtPct}%) • Academic Year: 2026 • Baseline: TN-SCERT-2026-V2.1</div>
+        <div class="meta">Class: ${escapeHtml(className)} • Progress: ${taughtSub}/${totalSub} Topics (${taughtPct}%) • Academic Year: 2026 • Baseline: TN-SCERT-2026-V2.1</div>
       </div>
       <p><strong>Rule 1 Status:</strong> ${appState.progressLockActive ? 'ACTIVE (Untaught topics locked out of examinations)' : 'PAUSED'}</p>
       <table>

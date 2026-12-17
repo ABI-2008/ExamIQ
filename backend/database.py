@@ -6,7 +6,9 @@ students, evaluations, marks, and audit logs.
 
 from copy import deepcopy
 from datetime import datetime, timezone
+from threading import RLock
 from typing import Any, Dict, List, Optional
+import uuid
 
 # --- School & User Data ---
 SCHOOL_DATA = {
@@ -1058,6 +1060,7 @@ class Database:
     """In-Memory Thread-Safe State & Database Store."""
 
     def __init__(self):
+        self._lock = RLock()
         self.school_data = deepcopy(SCHOOL_DATA)
         self.syllabus = deepcopy(INITIAL_SYLLABUS_DATA)
         self.question_bank = deepcopy(INITIAL_QUESTION_BANK_DATA)
@@ -1186,25 +1189,31 @@ class Database:
             if target_subtopic:
                 break
 
-        if target_subtopic:
-            target_subtopic["status"] = new_status
-            if new_status in ("completed", "revised"):
-                target_subtopic["taughtDate"] = completion_date or datetime.now().strftime("%Y-%m-%d")
-            elif new_status == "not_started":
-                target_subtopic["taughtDate"] = None
+        if not target_subtopic:
+            return {
+                "status": "not_found",
+                "subtopicId": subtopic_id,
+                "newStatus": new_status,
+                "eligibleForPaperGeneration": False,
+            }
 
-            # Recompute chapter rollups
-            completed_count = sum(
-                1 for s in target_chapter["subtopics"]
-                if s["status"] in ("completed", "revised")
-            )
-            target_chapter["completedTopics"] = completed_count
-            if completed_count == len(target_chapter["subtopics"]):
-                target_chapter["status"] = "completed"
-            elif completed_count > 0:
-                target_chapter["status"] = "partially_completed"
-            else:
-                target_chapter["status"] = "not_started"
+        target_subtopic["status"] = new_status
+        if new_status in ("completed", "revised"):
+            target_subtopic["taughtDate"] = completion_date or datetime.now().strftime("%Y-%m-%d")
+        elif new_status == "not_started":
+            target_subtopic["taughtDate"] = None
+
+        completed_count = sum(
+            1 for s in target_chapter["subtopics"]
+            if s["status"] in ("completed", "revised")
+        )
+        target_chapter["completedTopics"] = completed_count
+        if completed_count == len(target_chapter["subtopics"]):
+            target_chapter["status"] = "completed"
+        elif completed_count > 0:
+            target_chapter["status"] = "partially_completed"
+        else:
+            target_chapter["status"] = "not_started"
 
         eligible = new_status in ("completed", "revised")
         return {
@@ -1261,63 +1270,88 @@ class Database:
         if marks is not None:
             results = [q for q in results if q.get("marks") == marks]
         if difficulty and difficulty.lower() != "all":
-            results = [q for q in results if q.get("difficulty", "").lower() == difficulty.lower()]
+            results = [q for q in results if (q.get("difficulty") or "").lower() == difficulty.lower()]
         if q_type and q_type.lower() != "all":
-            results = [q for q in results if q_type.lower() in q.get("type", "").lower()]
+            results = [q for q in results if q_type.lower() in (q.get("type") or "").lower()]
         if search:
             sq = search.lower()
             results = [
                 q for q in results
-                if sq in q.get("questionEn", "").lower()
-                or sq in q.get("questionTa", "").lower()
-                or sq in q.get("code", "").lower()
-                or sq in q.get("topic", "").lower()
+                if sq in (q.get("questionEn") or "").lower()
+                or sq in (q.get("questionTa") or "").lower()
+                or sq in (q.get("code") or "").lower()
+                or sq in (q.get("topic") or "").lower()
             ]
         return results
 
     def add_question(self, question_data: Dict[str, Any]) -> Dict[str, Any]:
-        subj = question_data.get("subject") or "Mathematics"
-        prefix = subj[:3].upper()
-        new_id = f"Q-{prefix}-{len(self.question_bank) + 101:04d}"
-        created = {
-            "id": question_data.get("id") or new_id,
-            "code": question_data.get("code") or f"TN-{prefix}-12-{len(self.question_bank) + 101:04d}",
-            "subject": subj,
-            "chapterId": question_data.get("chapterId", 1),
-            "chapterTitle": question_data.get("chapterTitle") or "Applications of Matrices and Determinants",
-            "topic": question_data.get("topic", "Teacher Authored Concept"),
-            "marks": question_data.get("marks", 2),
-            "type": question_data.get("type", "Short Answer"),
-            "difficulty": question_data.get("difficulty", "Medium"),
-            "questionEn": question_data.get("questionEn", ""),
-            "questionTa": question_data.get("questionTa", ""),
-            "source": question_data.get("source", "Teacher Created"),
-            "historicalExam": question_data.get("historicalExam", "Class 12 Diagnostic Pool"),
-            "learningOutcome": question_data.get("learningOutcome", "Standard TN HSC Curriculum Objective"),
-            "rubric": question_data.get("rubric", [
-                {"step": "Method and representation", "marks": question_data.get("marks", 2) * 0.4},
-                {"step": "Intermediate & final solution", "marks": question_data.get("marks", 2) * 0.6}
-            ]),
-            "answerKey": question_data.get("answerKey", "Stepwise solution verified."),
-            "ocrConfidence": 99.9,
-            "status": "Approved",
-            "tags": ["Teacher Created", "Custom Question"]
-        }
-        self.question_bank.insert(0, created)
-        return {"status": "created", "questionId": created["id"], "question": created}
+        with self._lock:
+            subj = question_data.get("subject") or "Mathematics"
+            prefix = subj[:3].upper()
+            uid_suffix = uuid.uuid4().hex[:6].upper()
+            new_id = f"Q-{prefix}-{uid_suffix}"
+            marks_val = question_data.get("marks")
+            if marks_val is None:
+                marks_val = 2
+            rubric_val = question_data.get("rubric")
+            if not rubric_val:
+                rubric_val = [
+                    {"step": "Method and representation", "marks": round(marks_val * 0.4, 2)},
+                    {"step": "Intermediate & final solution", "marks": round(marks_val * 0.6, 2)},
+                ]
+            created = {
+                "id": question_data.get("id") or new_id,
+                "code": question_data.get("code") or f"TN-{prefix}-12-{uid_suffix}",
+                "subject": subj,
+                "chapterId": question_data.get("chapterId") if question_data.get("chapterId") is not None else 1,
+                "chapterTitle": question_data.get("chapterTitle") or "Applications of Matrices and Determinants",
+                "topic": question_data.get("topic") or "Teacher Authored Concept",
+                "marks": marks_val,
+                "type": question_data.get("type") or "Short Answer",
+                "difficulty": question_data.get("difficulty") or "Medium",
+                "questionEn": question_data.get("questionEn") or "",
+                "questionTa": question_data.get("questionTa") or "",
+                "source": question_data.get("source") or "Teacher Created",
+                "historicalExam": question_data.get("historicalExam") or "Class 12 Diagnostic Pool",
+                "learningOutcome": question_data.get("learningOutcome") or "Standard TN HSC Curriculum Objective",
+                "rubric": rubric_val,
+                "answerKey": question_data.get("answerKey") or "Stepwise solution verified.",
+                "ocrConfidence": 99.9,
+                "status": "Approved",
+                "tags": ["Teacher Created", "Custom Question"],
+            }
+            self.question_bank.insert(0, created)
+            return {"status": "created", "questionId": created["id"], "question": created}
+
+    MAX_GENERATED_PAPERS = 200
+
+    def save_generated_paper(self, paper: Dict[str, Any]) -> None:
+        paper_id = paper.get("paperId")
+        if not paper_id:
+            return
+        with self._lock:
+            if paper_id in self.generated_papers:
+                del self.generated_papers[paper_id]
+            self.generated_papers[paper_id] = paper
+            while len(self.generated_papers) > self.MAX_GENERATED_PAPERS:
+                oldest_key = next(iter(self.generated_papers))
+                del self.generated_papers[oldest_key]
 
     def add_audit_log(self, user: str, action: str, ip: str = "127.0.0.1", status: str = "Success") -> None:
-        log_id = f"LOG-{len(self.audit_logs) + 9822}"
-        now_dt = datetime.now(timezone.utc)
-        self.audit_logs.insert(0, {
-            "id": log_id,
-            "user": user,
-            "action": action,
-            "time": now_dt.strftime("%d %b %Y, %H:%M:%S"),
-            "timestamp": now_dt.isoformat(),
-            "ip": ip,
-            "status": status
-        })
+        with self._lock:
+            log_id = f"LOG-{uuid.uuid4().hex[:8].upper()}"
+            now_dt = datetime.now(timezone.utc)
+            self.audit_logs.insert(0, {
+                "id": log_id,
+                "user": user,
+                "action": action,
+                "time": now_dt.strftime("%d %b %Y, %H:%M:%S"),
+                "timestamp": now_dt.isoformat(),
+                "ip": ip,
+                "status": status,
+            })
+            if len(self.audit_logs) > 500:
+                del self.audit_logs[500:]
 
 
 # Global Database Instance

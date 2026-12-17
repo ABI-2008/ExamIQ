@@ -5,7 +5,6 @@ Noto Sans Tamil Unicode typography conforming to TN State Board formatting.
 """
 
 import io
-import os
 import pathlib
 from typing import Any, Dict
 from xml.sax.saxutils import escape as xml_escape
@@ -15,7 +14,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import HRFlowable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 import docx
 from docx.shared import Inches, Pt, RGBColor
@@ -52,12 +51,14 @@ def _pdf_safe(text: Any) -> str:
 
 
 def _strip_xml_ctrl(text: Any) -> str:
-    """Removes NULL bytes and non-XML control characters (preserving tabs/newlines)."""
+    """Removes NULL bytes, surrogates, and non-XML control characters (preserving tabs/newlines)."""
     if text is None:
         return ""
     return "".join(
         ch for ch in str(text)
-        if ch in ("\t", "\n", "\r") or (ord(ch) >= 0x20 and ord(ch) not in (0xFFFE, 0xFFFF))
+        if ch in ("\t", "\n", "\r")
+        or (0x20 <= ord(ch) <= 0xD7FF)
+        or (0xE000 <= ord(ch) <= 0xFFFD)
     )
 
 
@@ -120,7 +121,6 @@ def export_paper_to_pdf(paper: Dict[str, Any], include_answers: bool = False) ->
         fontName=font_name,
         fontSize=10.5,
         leading=14,
-        fontStyle="Bold",
         alignment=1,  # Centered
         textColor=colors.HexColor("#0f172a"),
         spaceBefore=10,
@@ -139,7 +139,7 @@ def export_paper_to_pdf(paper: Dict[str, Any], include_answers: bool = False) ->
     q_en_style = ParagraphStyle(
         "QEn",
         parent=styles["Normal"],
-        fontName="Helvetica",
+        fontName=font_name,
         fontSize=9,
         leading=12,
         textColor=colors.HexColor("#0f172a"),
@@ -203,18 +203,22 @@ def export_paper_to_pdf(paper: Dict[str, Any], include_answers: bool = False) ->
     story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#94a3b8"), spaceAfter=8, spaceBefore=4))
 
     # Sections & Questions
-    for sec in paper.get("sections", []):
+    for sec in (paper.get("sections") or []):
         story.append(Paragraph(f"<b>{_pdf_safe(sec.get('name', 'Part'))} ({_pdf_safe(sec.get('nameTamil', ''))}) — [{_pdf_safe(sec.get('totalMarks', ''))} Marks]</b>", sec_heading_style))
         if sec.get("instructions"):
             story.append(Paragraph(f"<i>{_pdf_safe(sec.get('instructions'))}</i>", instr_style))
 
-        for q in sec.get("questions", []):
+        for q in (sec.get("questions") or []):
             q_no = q.get("no", "")
-            marks = q.get("marks", 1)
+            raw_marks = q.get("marks", 1)
+            try:
+                marks = int(raw_marks) if float(raw_marks).is_integer() else float(raw_marks)
+            except (TypeError, ValueError):
+                marks = 1
             comp_tag = " (Compulsory)" if q.get("isCompulsory") else ""
             either_tag = " (Either/Or)" if q.get("isEitherOr") else ""
-            clean_en = clean_question_text(q.get("textEn", ""))
-            clean_ta = clean_question_text(q.get("textTa", ""))
+            clean_en = clean_question_text(q.get("textEn", "") or "")
+            clean_ta = clean_question_text(q.get("textTa", "") or "")
             primary_text = clean_ta if (paper_lang == "ta" and clean_ta) else clean_en
             show_ta_sub = (paper_lang == "bilingual") and bool(clean_ta)
 
@@ -240,12 +244,14 @@ def export_paper_to_pdf(paper: Dict[str, Any], include_answers: bool = False) ->
                 story.append(Paragraph(_pdf_safe(clean_ta), q_ta_style))
 
             # Options for MCQ (2-column balanced table)
-            opts = [clean_question_text(o) for o in q.get("options", []) if clean_question_text(o)]
+            opts = [clean_question_text(o) for o in (q.get("options") or []) if clean_question_text(o)]
             if opts:
                 table_data = []
                 for i in range(0, len(opts), 2):
-                    c1 = Paragraph(f"({chr(97 + i)}) {_pdf_safe(opts[i])}", opt_style)
-                    c2 = Paragraph(f"({chr(98 + i)}) {_pdf_safe(opts[i+1])}", opt_style) if i + 1 < len(opts) else Paragraph("", opt_style)
+                    lbl1 = chr(97 + (i % 26))
+                    lbl2 = chr(97 + ((i + 1) % 26))
+                    c1 = Paragraph(f"({lbl1}) {_pdf_safe(opts[i])}", opt_style)
+                    c2 = Paragraph(f"({lbl2}) {_pdf_safe(opts[i+1])}", opt_style) if i + 1 < len(opts) else Paragraph("", opt_style)
                     table_data.append([c1, c2])
                 t_opts = Table(table_data, colWidths=[255, 255])
                 t_opts.setStyle(TableStyle([
@@ -264,7 +270,10 @@ def export_paper_to_pdf(paper: Dict[str, Any], include_answers: bool = False) ->
                 scheme = q.get("markingScheme") or q.get("marking_scheme") or []
                 if scheme:
                     for s in scheme:
-                        step_txt = f"• {_pdf_safe(s.get('step', ''))} <i>[{_pdf_safe(s.get('marks', ''))} M]</i>"
+                        if isinstance(s, dict):
+                            step_txt = f"• {_pdf_safe(s.get('step', ''))} <i>[{_pdf_safe(s.get('marks', ''))} M]</i>"
+                        else:
+                            step_txt = f"• {_pdf_safe(s)}"
                         story.append(Paragraph(step_txt, opt_style))
 
             story.append(Spacer(1, 4))
@@ -322,7 +331,7 @@ def export_paper_to_docx(paper: Dict[str, Any], include_answers: bool = False) -
     doc.add_paragraph().paragraph_format.space_after = Pt(6)
 
     # Sections & Questions
-    for sec in paper.get("sections", []):
+    for sec in (paper.get("sections") or []):
         p_sec = doc.add_paragraph()
         p_sec.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_sec.paragraph_format.space_before = Pt(12)
@@ -341,13 +350,17 @@ def export_paper_to_docx(paper: Dict[str, Any], include_answers: bool = False) -
             r_ins.font.size = Pt(9)
             r_ins.font.color.rgb = RGBColor(100, 116, 139)
 
-        for q in sec.get("questions", []):
+        for q in (sec.get("questions") or []):
             q_no = q.get("no", "")
-            marks = q.get("marks", 1)
+            raw_marks = q.get("marks", 1)
+            try:
+                marks = int(raw_marks) if float(raw_marks).is_integer() else float(raw_marks)
+            except (TypeError, ValueError):
+                marks = 1
             comp_tag = " (Compulsory)" if q.get("isCompulsory") else ""
             either_tag = " (Either/Or)" if q.get("isEitherOr") else ""
-            clean_en = _docx_safe(clean_question_text(q.get("textEn", "")))
-            clean_ta = _docx_safe(clean_question_text(q.get("textTa", "")))
+            clean_en = _docx_safe(clean_question_text(q.get("textEn", "") or ""))
+            clean_ta = _docx_safe(clean_question_text(q.get("textTa", "") or ""))
             primary_text = clean_ta if (paper_lang == "ta" and clean_ta) else clean_en
             show_ta_sub = (paper_lang == "bilingual") and bool(clean_ta)
 
@@ -386,7 +399,7 @@ def export_paper_to_docx(paper: Dict[str, Any], include_answers: bool = False) -
                 r_ta.font.size = Pt(9.5)
                 r_ta.font.color.rgb = RGBColor(30, 41, 59)
 
-            opts = [_docx_safe(clean_question_text(o)) for o in q.get("options", []) if clean_question_text(o)]
+            opts = [_docx_safe(clean_question_text(o)) for o in (q.get("options") or []) if clean_question_text(o)]
             if opts:
                 opts_table = doc.add_table(rows=(len(opts) + 1) // 2, cols=2)
                 opts_table.autofit = False
@@ -398,7 +411,7 @@ def export_paper_to_docx(paper: Dict[str, Any], include_answers: bool = False) -
                     p_opt = opts_table.cell(r_idx, c_idx).paragraphs[0]
                     p_opt.paragraph_format.left_indent = Inches(0.25)
                     p_opt.paragraph_format.space_after = Pt(2)
-                    r_o = p_opt.add_run(_docx_safe(f"({chr(97 + i)}) {opt}"))
+                    r_o = p_opt.add_run(_docx_safe(f"({chr(97 + (i % 26))}) {opt}"))
                     r_o.font.size = Pt(9)
 
             if include_answers:
@@ -412,7 +425,11 @@ def export_paper_to_docx(paper: Dict[str, Any], include_answers: bool = False) -
 
                 scheme = q.get("markingScheme") or q.get("marking_scheme") or []
                 for s in scheme:
-                    r_s = p_ans.add_run(_docx_safe(f"  • {s.get('step', '')} [{s.get('marks', '')} M]\n"))
+                    if isinstance(s, dict):
+                        step_line = f"  • {s.get('step', '')} [{s.get('marks', '')} M]\n"
+                    else:
+                        step_line = f"  • {s}\n"
+                    r_s = p_ans.add_run(_docx_safe(step_line))
                     r_s.italic = True
                     r_s.font.size = Pt(8.5)
                     r_s.font.color.rgb = RGBColor(71, 85, 105)

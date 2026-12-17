@@ -26,3 +26,5 @@ powershell
 .DS_Store
 
 backend/data/llm_cache.json
+backend/data/users.json
+backend/data/paper_formats.json

@@ -14,12 +14,12 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+import uuid
 from backend.config import settings
 from backend.database import db
 from backend.services.llm_client import llm_client
 from backend.prompts.paper_prompts import (
     MARKING_SCHEME_PROMPT,
-    REWRITE_QUESTION_PROMPT,
     SYSTEM_PROMPT,
 )
 
@@ -46,7 +46,6 @@ def clean_question_text(text: str) -> str:
 
     # Remove leaked section instructions e.g. Note : Answer all... or Answer any six...
     t = re.sub(r"Note\s*:\s*(\([iIvVxX0-9]+\)\s*)?Answer\s+(all|any).*?(?=(\n|$))", "", t, flags=re.IGNORECASE)
-    t = re.sub(r"Note\s*:.*?(?=(\n|$))", "", t, flags=re.IGNORECASE)
     t = re.sub(r"Answer\s+(all|any\s+\w+)\s+questions\b.*?(?=(\n|$))", "", t, flags=re.IGNORECASE)
     t = re.sub(r"Question\s+No\.?\s*\d+\s+is\s+compulsory\.?", "", t, flags=re.IGNORECASE)
     t = re.sub(r"Choose\s+the\s+most\s+appropriate\s+answer.*?(?=(\n|$))", "", t, flags=re.IGNORECASE)
@@ -59,13 +58,10 @@ def clean_question_text(text: str) -> str:
     # Remove stray trailing [X Marks] or [X M]
     t = re.sub(r"\s*\[\s*\d+\s*(Marks?|M)\s*\]\s*$", "", t, flags=re.IGNORECASE)
 
-    # Remove stray trailing paper code letters like ' A' or ' B' at end of sentence/string
-    t = re.sub(r"(\b[A-D]\b\s*)+$", "", t.strip())
-
     # If starts with Bamini/legacy Tamil colon English e.g. 'PnUS ... : Income and Expenditure...'
-    m = re.match(r"^(?:.*?[\u0080-\uffffªÌ©ØÖ®÷ø£`_§•‰²³¸¹¾¿ÄÅÊËÐÑâáêëìíîï¯õ›¨ÁßÔöµ]+.*?)\s*:\s*([A-Z].*)", t)
+    m = re.match(r"^(?:[^\u0b80-\u0bff]*[ªÌ©ØÖ®÷ø£`§•‰²³¸¹¾¿ÄÅÊËÐÑâáêëìíîï¯õ›¨ÁßÔöµ]+[^\u0b80-\u0bff]*)\s*:\s*([A-Z].*)", t)
     if m:
-        candidate = m.group(1).strip()
+        candidate = m.group(2).strip()
         if len(candidate) > 10 and any(c.isascii() and c.isalpha() for c in candidate):
             t = candidate
 
@@ -336,18 +332,31 @@ def get_subject_blueprint(subject: str, total_marks: int) -> Dict[str, Any]:
             },
         ]
     else:
+        if total_marks < 1:
+            raise ValueError("totalMarks must be at least 1")
         # Dynamic ratio scaling for arbitrary total_marks
         # Proportions: 1M: 20%, 2M: 16%, 3M: 24%, 5M: 40%
         m1 = round(total_marks * 0.20)
         m2_ans = round((total_marks * 0.16) / 2)
         m3_ans = round((total_marks * 0.24) / 3)
-        # Remainder allocated to 5M questions
         remaining = total_marks - (m1 + m2_ans * 2 + m3_ans * 3)
-        m5_ans = max(1, round(remaining / 5))
-        # Fine-tune so exact sum is achieved
+        m5_ans = max(0, round(remaining / 5))
+        if total_marks >= 15 and m5_ans == 0:
+            m5_ans = 1
         current_sum = m1 + m2_ans * 2 + m3_ans * 3 + m5_ans * 5
         diff = total_marks - current_sum
-        m1 += diff  # adjust 1-markers by diff
+        m1 += diff
+        if m1 < 0:
+            # Trim higher-mark counts if m1 went negative
+            while m1 < 0 and m5_ans > 0:
+                m5_ans -= 1
+                m1 += 5
+            while m1 < 0 and m3_ans > 0:
+                m3_ans -= 1
+                m1 += 3
+            while m1 < 0 and m2_ans > 0:
+                m2_ans -= 1
+                m1 += 2
 
         scaled_parts = [
             {
@@ -425,11 +434,11 @@ def get_curriculum_progress(subject: str) -> Tuple[List[str], List[str]]:
         dataset = load_questions_dataset()
         canonical_chapters = sorted(list(set(q["chapter"] for q in dataset if q.get("subject") == subject)))
 
-    # If database has explicit syllabus matching this subject
-    db_chaps = db.syllabus
-    db_titles = [c.get("title") for c in db_chaps]
-    
-    # Check if db.syllabus is relevant to this subject
+    # Check subject-specific syllabus in db.syllabus_by_subject first, then db.syllabus
+    db_chaps = db.syllabus_by_subject.get(subject) or db.syllabus
+    db_titles = [c.get("title") for c in db_chaps if c.get("title")]
+
+    # Check if db_chaps is relevant to this subject
     overlap = set(c.lower() for c in canonical_chapters).intersection(set(t.lower() for t in db_titles))
     if len(overlap) >= 2:
         taught = [
@@ -438,7 +447,7 @@ def get_curriculum_progress(subject: str) -> Tuple[List[str], List[str]]:
         ]
         untaught = [
             c["title"] for c in db_chaps
-            if c.get("status") == "not_started"
+            if c.get("status") in ("not_started", "in_progress")
         ]
         return taught, untaught
 
@@ -522,6 +531,11 @@ def sample_questions_with_constraints(
             w *= 1.4
         elif book_back_ratio <= 0.5 and not q.get("is_book_back"):
             w *= 1.3
+
+        if difficulty_mix:
+            q_diff = (q.get("difficulty") or "Medium").strip().lower()
+            target_pct = difficulty_mix.get(q_diff, 33)
+            w *= max(0.2, float(target_pct) / 33.0)
 
         return max(w, 0.001)
 
@@ -616,12 +630,12 @@ def generate_paper_core(
     taught_chapters, untaught_chapters = get_curriculum_progress(subject)
     
     if taught_topics_only:
+        taught_set = {t.lower() for t in taught_chapters}
         eligible_pool = [
             q for q in subject_questions
-            if q.get("chapter") in taught_chapters
+            if (q.get("chapter") or "").lower() in taught_set
         ]
-        # In case chapter matching is empty (e.g. slight naming variance), include all matching subject
-        if not eligible_pool:
+        if not eligible_pool and not taught_chapters:
             eligible_pool = subject_questions
     else:
         eligible_pool = subject_questions
@@ -709,11 +723,12 @@ def generate_paper_core(
                 enrichment_used += 1
 
         formatted_questions: List[Dict[str, Any]] = []
+        eff_compulsory_idx = min(compulsory_idx, len(part_questions) - 1) if part_questions else -1
         for i, q in enumerate(part_questions):
             q_no = question_counter
             question_counter += 1
 
-            is_comp = has_compulsory and (i == compulsory_idx)
+            is_comp = has_compulsory and (i == eff_compulsory_idx)
             yr = q.get("year", 2024)
             source_tag = f"past-paper:{yr}" if include_public_archive else "modified"
 
@@ -790,7 +805,7 @@ def generate_paper_core(
         marks_per_year[yr_str] = marks_per_year.get(yr_str, 0) + m
 
         # Difficulty
-        diff = q.get("difficulty", "Medium").capitalize()
+        diff = (q.get("difficulty") or "Medium").capitalize()
         marks_per_diff[diff] = marks_per_diff.get(diff, 0) + m
 
         # Book-back check from source dataset
@@ -819,11 +834,13 @@ def generate_paper_core(
         "book_back_percentage": round((book_back_count / max(1, total_q_count_actual)) * 100, 1),
         "total_marks": total_actual_marks,
         "total_questions": total_q_count_actual,
-        "rule1_compliant": len(excluded_untaught) == 0 or taught_topics_only,
+        "rule1_compliant": not taught_topics_only or all(
+            q.get("chapter") not in untaught_chapters for q in all_selected_flat
+        ),
         "year_cap_compliant": year_cap_ok,
     }
 
-    paper_id = f"TN-HSC-PAPER-{int(time.time()) % 10000:04d}"
+    paper_id = f"TN-HSC-PAPER-{uuid.uuid4().hex[:6].upper()}"
     
     return {
         "paperId": paper_id,
@@ -979,12 +996,15 @@ def swap_question_in_paper(
     }
 
     sub = paper.get("subjectRaw", "Physics")
+    excluded_set = set(paper.get("excludedUntaughtTopics") or [])
+    lock_enforced = bool(paper.get("lockEnforced", True))
     candidates = [
         q for q in all_questions
         if q["marks"] == target_q["marks"]
         and q["id"] not in existing_ids
         and (_question_text_key(q) == "" or _question_text_key(q) not in existing_texts)
         and (sub.lower() in q.get("subject", "").lower() or q.get("subject", "").lower() in sub.lower())
+        and (not lock_enforced or q.get("chapter") not in excluded_set)
     ]
 
     # Prefer same chapter

@@ -2,29 +2,38 @@
 Student Learning DNA & Granular Diagnostic Router
 """
 
-from fastapi import APIRouter
+from typing import Optional
+from fastapi import APIRouter, Header, HTTPException, status
 from backend.database import db
+from backend.routers.deps import require_caller
 
 router = APIRouter(prefix="/students", tags=["Student Learning DNA & Remedial"])
 
 
 @router.get("", summary="List All Enrolled Students")
-async def list_students():
+async def list_students(authorization: Optional[str] = Header(None)):
     """
     Returns enrolled students roster with attendance and academic rank.
     """
+    require_caller(authorization)
     return db.students
 
 
 @router.get("/{student_id}/learning-dna", summary="Get Granular Student Learning DNA Profile")
-async def get_student_learning_dna(student_id: str = "STD-12A-14"):
+async def get_student_learning_dna(
+    student_id: str = "STD-12A-14",
+    authorization: Optional[str] = Header(None),
+):
     """
     Returns concept-level mastery scores, persistent misconceptions, and accuracy indicators.
     """
+    require_caller(authorization)
     student = next((s for s in db.students if s["id"] == student_id), None)
     if not student:
-        # Fallback to K. Vignesh for 'sample-id' or missing lookup
-        student = db.students[1] if len(db.students) > 1 else db.students[0]
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Student '{student_id}' not found",
+        )
 
     dna = student.get("learningDna", {})
 
@@ -41,10 +50,10 @@ async def get_student_learning_dna(student_id: str = "STD-12A-14"):
             "matrices": dna.get("matricesMastery", 54),
             "complexNumbers": dna.get("complexNumbersMastery", 68),
             "theoryOfEquations": dna.get("theoryOfEquations", 70),
-            "inverseTrig": dna.get("inverseTrig", 58)
+            "inverseTrig": dna.get("inverseTrig", 58),
         },
         "diagnosedMisconceptions": dna.get("learningGaps", []),
         "strengths": dna.get("strengths", []),
-        "recommendedIntervention": dna.get("recommendedAction", "Generate targeted 5-question micro-remedial drill.")
+        "recommendedIntervention": dna.get("recommendedAction", "Generate targeted 5-question micro-remedial drill."),
     }
 

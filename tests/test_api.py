@@ -1,16 +1,26 @@
 """
 Automated Comprehensive Test Suite for ExamIQ FastAPI Backend
-Tests all endpoints against frontend contract specifications.
+Tests all endpoints, auth enforcement, and negative/error cases against frontend contract specifications.
 """
 
 import os
 import sys
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi.testclient import TestClient
 from backend.main import app
 
 client = TestClient(app)
+
+
+def _get_auth_headers(email: str = "admin@gmail.com", password: str = "admin@123") -> dict:
+    res = client.post(
+        "/api/v1/auth/login",
+        json={"schoolCode": "33240100201", "userIdentity": email, "password": password},
+    )
+    assert res.status_code == 200, res.text
+    return {"Authorization": f"Bearer {res.json()['token']}"}
 
 
 def test_health():
@@ -25,45 +35,76 @@ def test_health():
     assert res_v1.json()["status"] == "healthy"
 
 
+def test_unauthenticated_access_rejected():
+    assert client.get("/api/v1/admin/audit-logs").status_code == 401
+    assert client.get("/api/v1/admin/schools").status_code == 401
+    assert client.get("/api/v1/admin/users").status_code == 401
+    assert client.post("/api/v1/dataset/rebuild").status_code == 401
+    assert client.get("/api/v1/questions").status_code == 401
+    assert client.get("/api/v1/papers/formats").status_code == 401
+    assert client.get("/api/v1/students").status_code == 401
+    assert client.get("/api/v1/marks/12-A/UT2").status_code == 401
+
+
 def test_auth_login_admin():
-    res = client.post("/api/v1/auth/login", json={
-        "schoolCode": "33240100201",
-        "userIdentity": "admin@gmail.com",
-        "password": "admin@123",
-        "role": "admin"
-    })
+    res = client.post(
+        "/api/v1/auth/login",
+        json={
+            "schoolCode": "33240100201",
+            "userIdentity": "admin@gmail.com",
+            "password": "admin@123",
+            "role": "admin",
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "success"
     assert "token" in data
     assert data["user"]["role"] == "admin"
 
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {data['token']}"})
+    assert me.status_code == 200
+    assert me.json()["user"]["email"] == "admin@gmail.com"
+
 
 def test_auth_login_teacher():
-    res = client.post("/api/v1/auth/login", json={
-        "schoolCode": "33240100201",
-        "userIdentity": "meenakshi.pgt@tnschools.gov.in",
-        "password": "password123",
-        "role": "teacher"
-    })
+    res = client.post(
+        "/api/v1/auth/login",
+        json={
+            "schoolCode": "33240100201",
+            "userIdentity": "meenakshi.pgt@tnschools.gov.in",
+            "password": "password123",
+            "role": "teacher",
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "success"
     assert data["user"]["role"] == "teacher"
 
 
+def test_staff_cannot_access_admin_or_other_subject():
+    headers = _get_auth_headers("meenakshi.pgt@tnschools.gov.in", "password123")
+    assert client.get("/api/v1/admin/audit-logs", headers=headers).status_code == 403
+    assert client.get("/api/v1/admin/users", headers=headers).status_code == 403
+    assert client.post("/api/v1/dataset/rebuild", headers=headers).status_code == 403
+    assert client.get("/api/v1/questions?subject=Physics", headers=headers).status_code == 403
+
+
 def test_auth_emis_sso():
-    res = client.post("/api/v1/auth/emis-sso", json={
-        "emisAuthCode": "emis_oauth_code_xyz123"
-    })
+    res = client.post("/api/v1/auth/emis-sso", json={"emisAuthCode": "emis_oauth_code_xyz123"})
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "success"
     assert "token" in data
 
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {data['token']}"})
+    assert me.status_code == 200
+
 
 def test_syllabus_hierarchy():
-    res = client.get("/api/v1/syllabus/12-A/maths")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/syllabus/12-A/maths", headers=headers)
     assert res.status_code == 200
     data = res.json()
     assert data["classId"] == "12-A"
@@ -72,21 +113,25 @@ def test_syllabus_hierarchy():
 
 
 def test_syllabus_sample_id():
-    # Frontend API explorer uses 'sample-id' for parameterized routes
-    res = client.get("/api/v1/syllabus/sample-id/sample-id")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/syllabus/sample-id/sample-id", headers=headers)
     assert res.status_code == 200
-    data = res.json()
-    assert "chapters" in data
+    assert "chapters" in res.json()
 
 
 def test_syllabus_lock_toggle():
-    res = client.put("/api/v1/syllabus/lock/toggle", json={
-        "classId": "12-A",
-        "lockActive": True,
-        "enrichmentPreviewAllowed": False,
-        "teacherId": "T-TN-48291",
-        "notes": "Testing lock toggle"
-    })
+    headers = _get_auth_headers()
+    res = client.put(
+        "/api/v1/syllabus/lock/toggle",
+        headers=headers,
+        json={
+            "classId": "12-A",
+            "lockActive": True,
+            "enrichmentPreviewAllowed": False,
+            "teacherId": "T-TN-48291",
+            "notes": "Testing lock toggle",
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "updated"
@@ -94,21 +139,34 @@ def test_syllabus_lock_toggle():
 
 
 def test_syllabus_subtopic_status():
-    res = client.post("/api/v1/syllabus/subtopic/status", json={
-        "classId": "12-A",
-        "subtopicId": "4.3",
-        "newStatus": "completed",
-        "completionDate": "2024-11-10"
-    })
+    headers = _get_auth_headers()
+    res = client.post(
+        "/api/v1/syllabus/subtopic/status",
+        headers=headers,
+        json={
+            "classId": "12-A",
+            "subtopicId": "4.3",
+            "newStatus": "completed",
+            "completionDate": "2024-11-10",
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "success"
     assert data["subtopicId"] == "4.3"
     assert data["eligibleForPaperGeneration"] is True
 
+    bad = client.post(
+        "/api/v1/syllabus/subtopic/status",
+        headers=headers,
+        json={"classId": "12-A", "subtopicId": "999.9", "newStatus": "completed"},
+    )
+    assert bad.status_code == 404
+
 
 def test_resources_list():
-    res = client.get("/api/v1/resources?stream=academic&medium=bilingual")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/resources?stream=academic&medium=bilingual", headers=headers)
     assert res.status_code == 200
     data = res.json()
     assert "total" in data
@@ -117,11 +175,16 @@ def test_resources_list():
 
 
 def test_resources_import():
-    res = client.post("/api/v1/resources/import", json={
-        "title": "DGE Model Paper 2024",
-        "type": "Model Question Paper",
-        "medium": "Tamil & English"
-    })
+    headers = _get_auth_headers()
+    res = client.post(
+        "/api/v1/resources/import",
+        headers=headers,
+        json={
+            "title": "DGE Model Paper 2024",
+            "type": "Model Question Paper",
+            "medium": "Tamil & English",
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "queued_for_ocr"
@@ -129,14 +192,15 @@ def test_resources_import():
 
 
 def test_resources_version_diff():
-    res = client.get("/api/v1/resources/version-diff")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/resources/version-diff", headers=headers)
     assert res.status_code == 200
-    data = res.json()
-    assert "changes" in data
+    assert "changes" in res.json()
 
 
 def test_questions_get():
-    res = client.get("/api/v1/questions?chapterId=1&marks=5")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/questions?chapterId=1&marks=5", headers=headers)
     assert res.status_code == 200
     data = res.json()
     assert "totalFound" in data
@@ -144,33 +208,48 @@ def test_questions_get():
     assert len(data["questions"]) > 0
 
 
-def test_questions_add():
-    res = client.post("/api/v1/questions", json={
-        "chapterId": 2,
-        "topic": "De Moivre Theorem",
-        "marks": 5,
-        "type": "Long Answer",
-        "questionEn": "Prove De Moivre Theorem for rational index n.",
-        "questionTa": "விகிதமுறு எண் n-க்கு டி மாய்வரின் தேற்றத்தை நிறுவுக.",
-        "rubric": [{"step": "Base case n=1", "marks": 2.5}, {"step": "Induction step", "marks": 2.5}],
-        "answerKey": "Proof verified."
-    })
+def test_questions_add_and_null_safety():
+    headers = _get_auth_headers()
+    res = client.post(
+        "/api/v1/questions",
+        headers=headers,
+        json={
+            "chapterId": 2,
+            "topic": "De Moivre Theorem",
+            "marks": 5,
+            "type": "Long Answer",
+            "difficulty": None,
+            "questionEn": "Prove De Moivre Theorem for rational index n.",
+            "questionTa": None,
+            "rubric": None,
+            "answerKey": "Proof verified.",
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "created"
     assert "questionId" in data
 
+    search_res = client.get("/api/v1/questions?difficulty=Medium&search=Moivre", headers=headers)
+    assert search_res.status_code == 200
+    assert search_res.json()["totalFound"] >= 1
 
-def test_paper_generate():
-    res = client.post("/api/v1/papers/generate", json={
-        "title": "Class 12 Mid-Term Examination — Mathematics",
-        "classId": "12-A",
-        "testType": "Mid-Term",
-        "totalMarks": 50,
-        "durationMinutes": 90,
-        "language": "bilingual",
-        "taughtTopicsOnly": True
-    })
+
+def test_paper_generate_and_regenerate_and_export():
+    headers = _get_auth_headers()
+    res = client.post(
+        "/api/v1/papers/generate",
+        headers=headers,
+        json={
+            "title": "Class 12 Mid-Term Examination — Mathematics",
+            "classId": "12-A",
+            "testType": "Mid-Term",
+            "totalMarks": 50,
+            "durationMinutes": 90,
+            "language": "bilingual",
+            "taughtTopicsOnly": True,
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert "paperId" in data
@@ -178,25 +257,40 @@ def test_paper_generate():
     assert "sections" in data
     assert len(data["sections"]) == 4
 
+    paper_id = data["paperId"]
+    first_q = data["sections"][0]["questions"][0]
+    regen = client.post(
+        "/api/v1/papers/regenerate-question",
+        headers=headers,
+        json={
+            "paperId": paper_id,
+            "currentQuestionId": str(first_q["no"]),
+            "reason": "Teacher prefers alternative",
+        },
+    )
+    assert regen.status_code == 200
+    assert regen.json()["status"] == "success"
+    assert "replacementQuestion" in regen.json()
 
-def test_paper_regenerate():
-    res = client.post("/api/v1/papers/regenerate-question", json={
-        "paperId": "PAPER-2024-MT-089",
-        "currentQuestionId": "Q-MAT-0102",
-        "reason": "Teacher prefers alternative"
-    })
-    assert res.status_code == 200
-    data = res.json()
-    assert data["status"] == "success"
-    assert "replacementQuestion" in data
+    pdf_res = client.get(f"/api/v1/papers/{paper_id}/export/pdf", headers=headers)
+    assert pdf_res.status_code == 200
+    assert pdf_res.headers["content-type"] == "application/pdf"
+
+    missing = client.get("/api/v1/papers/NON-EXISTENT-ID/export/pdf", headers=headers)
+    assert missing.status_code == 404
 
 
 def test_evaluations_upload_scan():
-    res = client.post("/api/v1/evaluations/upload-scan", json={
-        "testId": "TEST-UT2-MAT",
-        "studentId": "STD-12A-14",
-        "scanFileBase64": "data:image/jpeg;base64,..."
-    })
+    headers = _get_auth_headers()
+    res = client.post(
+        "/api/v1/evaluations/upload-scan",
+        headers=headers,
+        json={
+            "testId": "TEST-UT2-MAT",
+            "studentId": "STD-12A-14",
+            "scanFileBase64": "data:image/jpeg;base64,...",
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert "evaluationId" in data
@@ -204,30 +298,32 @@ def test_evaluations_upload_scan():
 
 
 def test_evaluations_approve():
-    res = client.put("/api/v1/evaluations/EVAL-2024-UT2-014/approve", json={
-        "finalApprovedMarks": 4.0,
-        "teacherAdjustmentNotes": "Partial credit for intermediate transpose matrix formula.",
-        "teacherId": "T-TN-48291"
-    })
+    headers = _get_auth_headers()
+    res = client.put(
+        "/api/v1/evaluations/EVAL-2024-UT2-014/approve",
+        headers=headers,
+        json={
+            "finalApprovedMarks": 4.0,
+            "teacherAdjustmentNotes": "Partial credit for intermediate transpose matrix formula.",
+            "teacherId": "T-TN-48291",
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "approved"
     assert data["finalApprovedMarks"] == 4.0
 
-
-def test_evaluations_approve_sample_id():
-    res = client.put("/api/v1/evaluations/sample-id/approve", json={
-        "finalApprovedMarks": 4.0,
-        "teacherAdjustmentNotes": "Sample test note",
-        "teacherId": "T-TN-48291"
-    })
-    assert res.status_code == 200
-    data = res.json()
-    assert data["status"] == "approved"
+    missing = client.put(
+        "/api/v1/evaluations/NON-EXISTENT/approve",
+        headers=headers,
+        json={"finalApprovedMarks": 4.0},
+    )
+    assert missing.status_code == 404
 
 
 def test_marks_get():
-    res = client.get("/api/v1/marks/12-A/UT2")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/marks/12-A/UT2", headers=headers)
     assert res.status_code == 200
     data = res.json()
     assert "classAverage" in data
@@ -236,39 +332,52 @@ def test_marks_get():
 
 
 def test_marks_batch_import():
-    res = client.post("/api/v1/marks/batch-import", json={
-        "testId": "TEST-UT2-MAT",
-        "csvRows": [{"rollNo": "12101", "q1": 1, "q2": 2, "q3": 3, "q4": 5, "q5": 5, "total": 16}]
-    })
+    headers = _get_auth_headers()
+    res = client.post(
+        "/api/v1/marks/batch-import",
+        headers=headers,
+        json={
+            "testId": "TEST-UT2-MAT",
+            "csvRows": [{"rollNo": "12101", "q1": 1, "q2": 2, "q3": 3, "q4": 5, "q5": 5, "total": 16}],
+        },
+    )
     assert res.status_code == 200
-    data = res.json()
-    assert data["status"] == "imported"
+    assert res.json()["status"] == "imported"
+
+    bad = client.post(
+        "/api/v1/marks/batch-import",
+        headers=headers,
+        json={"testId": "TEST-UT2-MAT", "csvRows": [{"rollNo": "12101", "q1": "bad"}]},
+    )
+    assert bad.status_code == 400
 
 
 def test_student_dna():
-    res = client.get("/api/v1/students/STD-12A-14/learning-dna")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/students/STD-12A-14/learning-dna", headers=headers)
     assert res.status_code == 200
     data = res.json()
     assert data["studentId"] == "STD-12A-14"
     assert "conceptMastery" in data
     assert "diagnosedMisconceptions" in data
 
-
-def test_student_dna_sample_id():
-    res = client.get("/api/v1/students/sample-id/learning-dna")
-    assert res.status_code == 200
-    data = res.json()
-    assert "conceptMastery" in data
+    missing = client.get("/api/v1/students/NON-EXISTENT/learning-dna", headers=headers)
+    assert missing.status_code == 404
 
 
 def test_remedial_generate_drill():
-    res = client.post("/api/v1/remedial/generate-drill", json={
-        "studentId": "STD-12A-14",
-        "conceptTarget": "Cofactor Matrix Signs & Adjoint Evaluation",
-        "questionCount": 5,
-        "includeWorkedExamples": True,
-        "language": "bilingual"
-    })
+    headers = _get_auth_headers()
+    res = client.post(
+        "/api/v1/remedial/generate-drill",
+        headers=headers,
+        json={
+            "studentId": "STD-12A-14",
+            "conceptTarget": "Cofactor Matrix Signs & Adjoint Evaluation",
+            "questionCount": 5,
+            "includeWorkedExamples": True,
+            "language": "bilingual",
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert "drillId" in data
@@ -277,13 +386,18 @@ def test_remedial_generate_drill():
 
 
 def test_homework_create():
-    res = client.post("/api/v1/homework/create", json={
-        "classId": "12-A",
-        "title": "Chapter 1 & 2 Adjoint & De Moivre Homework Drill",
-        "dueDate": "2024-11-15",
-        "targetedStudentIds": ["STD-12A-14", "STD-12A-35"],
-        "questionIds": ["Q-MAT-0101", "Q-MAT-0201"]
-    })
+    headers = _get_auth_headers()
+    res = client.post(
+        "/api/v1/homework/create",
+        headers=headers,
+        json={
+            "classId": "12-A",
+            "title": "Chapter 1 & 2 Adjoint & De Moivre Homework Drill",
+            "dueDate": "2024-11-15",
+            "targetedStudentIds": ["STD-12A-14", "STD-12A-35"],
+            "questionIds": ["Q-MAT-0101", "Q-MAT-0201"],
+        },
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "assigned"
@@ -291,16 +405,21 @@ def test_homework_create():
 
 
 def test_vocational():
-    res = client.get("/api/v1/vocational/452")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/vocational/452", headers=headers)
     assert res.status_code == 200
     data = res.json()
     assert data["tradeCode"] == "452"
     assert "modules" in data
     assert "practicalRubrics" in data
 
+    missing = client.get("/api/v1/vocational/999", headers=headers)
+    assert missing.status_code == 404
+
 
 def test_reports_class_summary():
-    res = client.get("/api/v1/reports/class-summary/12-A")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/reports/class-summary/12-A", headers=headers)
     assert res.status_code == 200
     data = res.json()
     assert data["classId"] == "12-A"
@@ -309,7 +428,8 @@ def test_reports_class_summary():
 
 
 def test_admin_audit_logs():
-    res = client.get("/api/v1/admin/audit-logs")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/admin/audit-logs", headers=headers)
     assert res.status_code == 200
     data = res.json()
     assert "totalLogs" in data
@@ -318,57 +438,9 @@ def test_admin_audit_logs():
 
 
 def test_admin_schools():
-    res = client.get("/api/v1/admin/schools")
+    headers = _get_auth_headers()
+    res = client.get("/api/v1/admin/schools", headers=headers)
     assert res.status_code == 200
     data = res.json()
     assert "schools" in data
     assert len(data["schools"]) >= 4
-
-
-if __name__ == "__main__":
-    print("Running automated endpoint verification...")
-    tests = [
-        test_health,
-        test_auth_login_admin,
-        test_auth_login_teacher,
-        test_auth_emis_sso,
-        test_syllabus_hierarchy,
-        test_syllabus_sample_id,
-        test_syllabus_lock_toggle,
-        test_syllabus_subtopic_status,
-        test_resources_list,
-        test_resources_import,
-        test_resources_version_diff,
-        test_questions_get,
-        test_questions_add,
-        test_paper_generate,
-        test_paper_regenerate,
-        test_evaluations_upload_scan,
-        test_evaluations_approve,
-        test_evaluations_approve_sample_id,
-        test_marks_get,
-        test_marks_batch_import,
-        test_student_dna,
-        test_student_dna_sample_id,
-        test_remedial_generate_drill,
-        test_homework_create,
-        test_vocational,
-        test_reports_class_summary,
-        test_admin_audit_logs,
-        test_admin_schools
-    ]
-    passed = 0
-    failed = 0
-    for t in tests:
-        try:
-            t()
-            passed += 1
-            print(f"  [PASS] {t.__name__}")
-        except Exception as e:
-            failed += 1
-            print(f"  [FAIL] {t.__name__}: {e}")
-
-    print(f"\nResult: {passed}/{len(tests)} tests passed. ({failed} failed)")
-    if failed > 0:
-        sys.exit(1)
-

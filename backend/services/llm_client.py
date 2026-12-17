@@ -10,7 +10,9 @@ import json
 import logging
 import os
 import pathlib
+import tempfile
 import time
+from threading import Lock
 from typing import Any, Dict, List, Optional
 from backend.config import settings
 
@@ -23,7 +25,10 @@ CACHE_FILE = CACHE_DIR / "llm_cache.json"
 class LLMClient:
     """Singleton wrapper for Groq LLM operations."""
 
+    MAX_CACHE_ENTRIES = 500
+
     def __init__(self):
+        self._lock = Lock()
         self._client = None
         self._cache: Dict[str, Any] = {}
         self._last_request_time: float = 0.0
@@ -42,8 +47,21 @@ class LLMClient:
     def _save_cache(self) -> None:
         try:
             CACHE_DIR.mkdir(parents=True, exist_ok=True)
-            with open(CACHE_FILE, "w", encoding="utf-8") as f:
-                json.dump(self._cache, f, ensure_ascii=False, indent=2)
+            with self._lock:
+                if len(self._cache) > self.MAX_CACHE_ENTRIES:
+                    excess = len(self._cache) - self.MAX_CACHE_ENTRIES
+                    for k in list(self._cache.keys())[:excess]:
+                        del self._cache[k]
+                snapshot = dict(self._cache)
+            fd, tmp_path = tempfile.mkstemp(dir=str(CACHE_DIR), prefix=".llm_cache_", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(snapshot, f, ensure_ascii=False, indent=2)
+                os.replace(tmp_path, CACHE_FILE)
+            except Exception:
+                if os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+                raise
         except Exception as e:
             logger.warning(f"Could not save LLM cache: {e}")
 
@@ -93,11 +111,13 @@ class LLMClient:
 
         # Check disk cache
         cache_key = self._hash_prompt(full_messages, model)
-        if cache_key in self._cache:
+        with self._lock:
+            cached_val = self._cache.get(cache_key)
+        if cached_val is not None:
             return {
                 "status": "cached",
                 "model": model,
-                "data": self._cache[cache_key],
+                "data": cached_val,
                 "ai_status": "success",
             }
 
@@ -132,7 +152,7 @@ class LLMClient:
                         max_tokens=max_tokens,
                         temperature=temperature,
                     )
-                    raw_content = resp.choices[0].message.content or "{}"
+                    raw_content = (resp.choices[0].message.content if resp.choices else None) or "{}"
                     
                     # Validate JSON
                     try:
@@ -144,16 +164,20 @@ class LLMClient:
                             {"role": "assistant", "content": raw_content},
                             {"role": "user", "content": "Your previous response was not valid JSON. Fix it and output strictly valid JSON only."},
                         ]
+                        self._rate_limit()
                         repair_resp = client.chat.completions.create(
                             model=cur_model,
                             messages=repair_messages,
                             response_format={"type": "json_object"},
                             max_tokens=max_tokens,
+                            temperature=temperature,
                         )
-                        parsed = json.loads(repair_resp.choices[0].message.content or "{}")
+                        repair_raw = (repair_resp.choices[0].message.content if repair_resp.choices else None) or "{}"
+                        parsed = json.loads(repair_raw)
 
                     # Cache successful result
-                    self._cache[cache_key] = parsed
+                    with self._lock:
+                        self._cache[cache_key] = parsed
                     self._save_cache()
 
                     return {

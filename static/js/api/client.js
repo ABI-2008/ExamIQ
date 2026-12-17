@@ -659,12 +659,27 @@ export const apiClient = {
     return 'mock';
   },
 
+  async verifySession() {
+    const token = getAuthToken();
+    if (!token) return false;
+    try {
+      const res = await requestJson('/auth/me');
+      return Boolean(res?.user);
+    } catch {
+      return false;
+    }
+  },
+
   async exportPaperBlob(paper, format = 'pdf', includeAnswers = false) {
+    const token = getAuthToken();
     const res = await fetch(
       `${API_BASE_URL}/papers/export/${format}?include_answers=${includeAnswers}`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify(paper)
       }
     );
@@ -683,7 +698,9 @@ export const apiClient = {
         console.warn('Live regenerate question fallback:', err);
       }
     }
-    const pool = getSubjectQuestions(payload.subject || 'Physics');
+    const allPool = getSubjectQuestions(payload.subject || 'Physics');
+    const marksFiltered = payload.marks ? allPool.filter((q) => q.marks === payload.marks) : allPool;
+    const pool = marksFiltered.length ? marksFiltered : allPool;
     const alt = pool[(Number(payload.currentQuestionId) || 1) % pool.length] || pool[0];
     return {
       status: 'success',
@@ -711,9 +728,13 @@ export const apiClient = {
       const resolvedPath = ep.path.replace(/:([a-zA-Z]+)/g, 'sample-id');
       const fullUrl = `${API_BASE_URL}${resolvedPath}`;
       try {
+        const token = getAuthToken();
         const opts = {
           method: ep.method,
-          headers: { 'Content-Type': 'application/json' }
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+          }
         };
         if (ep.requestBody && (ep.method === 'POST' || ep.method === 'PUT')) {
           opts.body = JSON.stringify(ep.requestBody);

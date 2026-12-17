@@ -1,5 +1,5 @@
 import { SUBJECT_META } from '../data/subjectData.js';
-import { appState, showToast, t, triggerRender } from '../state.js';
+import { appState, escapeHtml, showToast, t, triggerRender } from '../state.js';
 import { cloneTemplate, downloadFile, downloadWordDocument, fillSelect, qs, setText, setVisible } from '../utils/dom.js';
 
 let marksState = {
@@ -151,24 +151,24 @@ export function bindMarksManagementEvents() {
     ledger.forEach((s, idx) => {
       rowsHtml += `<tr>
         <td class="text-center">${idx + 1}</td>
-        <td><strong>${s.rollNo}</strong></td>
-        <td>${s.name}</td>
-        <td class="text-center">${s.q1 ?? 0}</td>
-        <td class="text-center">${s.q2 ?? 0}</td>
-        <td class="text-center">${s.q3 ?? 0}</td>
-        <td class="text-center">${s.q4 ?? 0}</td>
-        <td class="text-center">${s.q5 ?? 0}</td>
-        <td class="text-center"><strong>${s.total ?? 0}</strong></td>
-        <td>${s.flag ? `<span style="color:#b91c1c;">${s.flag}</span>` : '<span style="color:#047857;">Verified</span>'}</td>
+        <td><strong>${escapeHtml(s.rollNo)}</strong></td>
+        <td>${escapeHtml(s.name)}</td>
+        <td class="text-center">${escapeHtml(s.q1 ?? 0)}</td>
+        <td class="text-center">${escapeHtml(s.q2 ?? 0)}</td>
+        <td class="text-center">${escapeHtml(s.q3 ?? 0)}</td>
+        <td class="text-center">${escapeHtml(s.q4 ?? 0)}</td>
+        <td class="text-center">${escapeHtml(s.q5 ?? 0)}</td>
+        <td class="text-center"><strong>${escapeHtml(s.total ?? 0)}</strong></td>
+        <td>${s.flag ? `<span style="color:#b91c1c;">${escapeHtml(s.flag)}</span>` : '<span style="color:#047857;">Verified</span>'}</td>
       </tr>`;
     });
 
     const html = `
       <div class="header-box">
         <div class="meta">GOVERNMENT OF TAMIL NADU — DEPARTMENT OF SCHOOL EDUCATION</div>
-        <h1>${school}</h1>
-        <h2>OFFICIAL MARKS REGISTER — ${appState.activeSubject} (${assess})</h2>
-        <div class="meta">Class: ${cls} • Subject: ${appState.activeSubject} • Enrolled Students: ${ledger.length} • Ledger Average: ${stats.avgPct}% • Academic Year: 2026</div>
+        <h1>${escapeHtml(school)}</h1>
+        <h2>OFFICIAL MARKS REGISTER — ${escapeHtml(appState.activeSubject)} (${escapeHtml(assess)})</h2>
+        <div class="meta">Class: ${escapeHtml(cls)} • Subject: ${escapeHtml(appState.activeSubject)} • Enrolled Students: ${ledger.length} • Ledger Average: ${escapeHtml(stats.avgPct)}% • Academic Year: 2026</div>
       </div>
       <table>
         <thead>

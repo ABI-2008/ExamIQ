@@ -2,10 +2,12 @@
 AI Remedial Learning & Micro-Drill Router
 """
 
-import time
-from fastapi import APIRouter
+import uuid
+from typing import Optional
+from fastapi import APIRouter, Header
 from backend.database import db
 from backend.models import RemedialGenerateRequest
+from backend.routers.deps import require_caller, require_subject_access
 
 router = APIRouter(prefix="/remedial", tags=["Student Learning DNA & Remedial"])
 
@@ -96,16 +98,18 @@ SUBJECT_REMEDIAL_TEMPLATES = {
 
 
 @router.post("/generate-drill", summary="Generate AI Personalized Remedial Worksheet")
-async def generate_drill(payload: RemedialGenerateRequest):
+async def generate_drill(payload: RemedialGenerateRequest, authorization: Optional[str] = Header(None)):
     """
     Generates foundation-level and equivalent practice questions for diagnosed weak concepts.
     """
+    caller = require_caller(authorization)
+    require_subject_access(caller, payload.subject)
     student = next((s for s in db.students if s["id"] == payload.studentId), None)
     student_name = student["name"] if student else "K. Vignesh"
-    drill_id = f"DRILL-2026-REM-{int(time.time()) % 10000:04d}"
+    drill_id = f"DRILL-2026-REM-{uuid.uuid4().hex[:6].upper()}"
 
     subj = (payload.subject or "").strip()
-    tpl = SUBJECT_REMEDIAL_TEMPLATES.get(subj)
+    tpl = next((v for k, v in SUBJECT_REMEDIAL_TEMPLATES.items() if k.lower() == subj.lower()), None)
     if tpl:
         worked = {
             "title": f"Concept Clarification ({subj}): {payload.conceptTarget}",
@@ -119,7 +123,7 @@ async def generate_drill(payload: RemedialGenerateRequest):
             "title": f"Concept Clarification: {payload.conceptTarget}",
             "formula": "A_ij = (-1)^(i+j) * M_ij",
             "explanationEn": "Remember that the sign checkerboard matrix [[+, -, +], [-, +, -], [+, -, +]] must be applied before or during cofactor computation. In Step 2, students commonly miss the negative sign for A_12, A_21, A_23, and A_32.",
-            "explanationTa": "3x3 அணியின் இணைக்காரணி அணியைக் காணும்போது குறி அணி [[+, -, +], [-, +, -], [+, -, +]]-ஐ கவனத்தில் கொள்ள வேண்டும். A_12, A_21, A_23, A_32 உறுப்புகளுக்கு குறை குறி கட்டாயம் வரும்."
+            "explanationTa": "3x3 அணியின் இணைக்காரணி அணியைக் காணும்போது குறி அணி [[+, -, +], [-, +, -], [+, -, +]]-ஐ கவனத்தில் கொள்ள வேண்டும். A_12, A_21, A_23, A_32 உறுப்புகளுக்கு குறை குறி கட்டாயம் வரும்.",
         }
         practice_qs = [
             {
@@ -127,16 +131,19 @@ async def generate_drill(payload: RemedialGenerateRequest):
                 "textEn": "For matrix A = [[1, 2], [3, 4]], find the cofactor of element a_12.",
                 "textTa": "A = [[1, 2], [3, 4]] என்ற அணியில் a_12 உறுப்பின் இணைக்காரணியைக் காண்க.",
                 "marks": 1,
-                "answer": "A_12 = (-1)^(1+2) * (3) = -3"
+                "answer": "A_12 = (-1)^(1+2) * (3) = -3",
             },
             {
                 "id": "Q-REM-2",
                 "textEn": "Evaluate the cofactor matrix and hence adj(A) for A = [[2, 1, 3], [0, 4, -1], [1, 2, 0]].",
                 "textTa": "A = [[2, 1, 3], [0, 4, -1], [1, 2, 0]] என்ற அணியின் இணைக்காரணி அணி மற்றும் சேர்ப்பு அணி காண்க.",
                 "marks": 3,
-                "answer": "adj(A) = [[2, 6, -13], [-1, -3, 2], [-4, -3, 8]]"
-            }
+                "answer": "adj(A) = [[2, 6, -13], [-1, -3, 2], [-4, -3, 8]]",
+            },
         ]
+
+    if payload.questionCount and payload.questionCount > 0:
+        practice_qs = practice_qs[: payload.questionCount]
 
     drill = {
         "drillId": drill_id,
@@ -145,14 +152,14 @@ async def generate_drill(payload: RemedialGenerateRequest):
         "studentTarget": f"{student_name} & 4 others",
         "targetTime": "15 Minutes",
         "concept": payload.conceptTarget,
-        "workedExample": worked,
+        "workedExample": worked if payload.includeWorkedExamples is not False else None,
         "practiceQuestions": practice_qs,
-        "scheduledDueDate": "2026-11-14"
+        "scheduledDueDate": "2026-11-14",
     }
 
     db.add_audit_log(
-        user="Teacher (T-TN-48291)",
-        action=f"Synthesized personalized remedial drill '{drill_id}' for {student_name} ({payload.conceptTarget})"
+        user=caller["name"],
+        action=f"Synthesized personalized remedial drill '{drill_id}' for {student_name} ({payload.conceptTarget})",
     )
 
     return drill

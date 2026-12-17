@@ -69,11 +69,17 @@ export function downloadFile(filename, content, mimeType = 'text/csv;charset=utf
 }
 
 export function downloadWordDocument(filename, title, htmlContent) {
+  const safeTitle = String(title || 'Export')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
   const fullHtml = `<!DOCTYPE html>
 <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
 <head>
 <meta charset='utf-8'>
-<title>${title || 'Export'}</title>
+<title>${safeTitle}</title>
 <style>
 body { font-family: 'Segoe UI', Calibri, Arial, sans-serif; font-size: 10.5pt; color: #1e293b; margin: 1in; }
 h1 { font-size: 16pt; color: #0f172a; margin-bottom: 4pt; }

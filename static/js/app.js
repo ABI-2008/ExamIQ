@@ -2,7 +2,7 @@ import { apiClient } from './api/client.js';
 import { bindHeaderEvents, renderHeader } from './components/header.js';
 import { bindSearchModalEvents, renderSearchModal } from './components/searchModal.js';
 import { bindSidebarEvents, renderSidebar } from './components/sidebar.js';
-import { appState, isTabAllowed, registerRenderer, renderToasts, restoreUserSession, triggerRender } from './state.js';
+import { appState, isTabAllowed, registerRenderer, renderToasts, restoreUserSession, signOutSession, triggerRender } from './state.js';
 
 import { bindAdminSecurityEvents, renderAdminSecurityView } from './views/adminSecurityView.js';
 import { bindAnswerEvaluationEvents, renderAnswerEvaluationView } from './views/answerEvaluationView.js';
@@ -137,6 +137,13 @@ document.addEventListener('click', (e) => {
 document.addEventListener('DOMContentLoaded', async () => {
   await apiClient.detectLiveBackend();
   appState.apiMode = localStorage.getItem('examiq_api_mode') || 'mock';
-  restoreUserSession();
+  const restored = restoreUserSession();
+  if (restored && appState.apiMode === 'live') {
+    const valid = await apiClient.verifySession();
+    if (!valid) {
+      signOutSession();
+      return;
+    }
+  }
   renderApp();
 });

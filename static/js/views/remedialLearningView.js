@@ -7,8 +7,11 @@ export function renderRemedialLearningView() {
   const root = cloneTemplate('tpl-remedial-learning');
   const activeSubj = appState.activeSubject || 'Physics';
   const subjMeta = SUBJECT_META[activeSubj] || SUBJECT_META.Physics;
-  const concepts = getSubjectDashboardData(activeSubj).remedialConcepts || [];
-  if (!concepts.includes(appState.remedialConcept) && concepts.length) {
+  const baseConcepts = getSubjectDashboardData(activeSubj).remedialConcepts || [];
+  const concepts = appState.remedialConcept && !baseConcepts.includes(appState.remedialConcept)
+    ? [appState.remedialConcept, ...baseConcepts]
+    : baseConcepts;
+  if (!appState.remedialConcept && concepts.length) {
     appState.remedialConcept = concepts[0];
   }
   const drill = appState.generatedDrill;
@@ -38,23 +41,25 @@ export function renderRemedialLearningView() {
   setVisible(root, '[data-el="empty-card"]', !drill);
 
   if (drill) {
-    setText(root, '[data-el="drill-id"]', `${drill.drillId} • Micro Remedial`);
-    setText(root, '[data-el="drill-title"]', `Targeted Remedial Drill: ${drill.concept}`);
-    setText(root, '[data-el="drill-time"]', `Target Time: ${drill.targetTime}`);
-    setText(root, '[data-el="drill-target"]', `Target: ${drill.studentTarget}`);
-    setText(root, '[data-el="worked-title"]', drill.workedExample.title);
-    setText(root, '[data-el="worked-formula"]', `Formula: ${drill.workedExample.formula}`);
-    setText(root, '[data-el="worked-en"]', drill.workedExample.explanationEn);
-    setText(root, '[data-el="worked-ta"]', drill.workedExample.explanationTa);
+    const worked = drill.workedExample || {};
+    const questions = drill.practiceQuestions || drill.questions || [];
+    setText(root, '[data-el="drill-id"]', `${drill.drillId || 'DRILL'} • Micro Remedial`);
+    setText(root, '[data-el="drill-title"]', `Targeted Remedial Drill: ${drill.concept || appState.remedialConcept}`);
+    setText(root, '[data-el="drill-time"]', `Target Time: ${drill.targetTime || '15 Minutes'}`);
+    setText(root, '[data-el="drill-target"]', `Target: ${drill.studentTarget || drill.studentName || 'Cohort'}`);
+    setText(root, '[data-el="worked-title"]', worked.title || `Concept Clarification: ${drill.concept || ''}`);
+    setText(root, '[data-el="worked-formula"]', worked.formula ? `Formula: ${worked.formula}` : '');
+    setText(root, '[data-el="worked-en"]', worked.explanationEn || worked.problem || '');
+    setText(root, '[data-el="worked-ta"]', worked.explanationTa || worked.solutionTamilEn || '');
 
     const practiceList = qs(root, '[data-el="practice-list"]');
-    drill.practiceQuestions.forEach((q, idx) => {
+    questions.forEach((q, idx) => {
       const card = cloneTemplate('tpl-remedial-question');
       setText(card, '[data-el="ex-no"]', `Exercise ${idx + 1}`);
-      setText(card, '[data-el="ex-marks"]', `${q.marks} Mark`);
-      setText(card, '[data-el="ex-en"]', q.textEn);
-      setText(card, '[data-el="ex-ta"]', q.textTa);
-      setText(card, '[data-el="ex-answer"]', `Solution: ${q.answer}`);
+      setText(card, '[data-el="ex-marks"]', `${q.marks || 2} Mark`);
+      setText(card, '[data-el="ex-en"]', q.textEn || q.question || '');
+      setText(card, '[data-el="ex-ta"]', q.textTa || '');
+      setText(card, '[data-el="ex-answer"]', `Solution: ${q.answer || 'Verified'}`);
       practiceList.appendChild(card);
     });
 
@@ -73,18 +78,21 @@ export function bindRemedialLearningEvents() {
   });
 
   const runGenerate = async () => {
+    const epoch = appState.sessionEpoch;
+    const reqSubj = appState.activeSubject;
     appState.remedialGenerating = true;
     triggerRender();
     showToast('Generating targeted micro-remedial drill with worked examples...', 'info');
     try {
       const drill = await apiClient.generateRemedialDrill({
         studentId: appState.selectedStudentId,
-        subject: appState.activeSubject,
+        subject: reqSubj,
         conceptTarget: appState.remedialConcept,
         questionCount: 5,
         includeWorkedExamples: true,
         language: 'bilingual'
       });
+      if (epoch !== appState.sessionEpoch || reqSubj !== appState.activeSubject) return;
       appState.generatedDrill = drill;
       showToast('Remedial Drill Generated! Assigned to target student cohort.', 'success');
     } catch (err) {

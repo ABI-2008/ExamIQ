@@ -120,20 +120,25 @@ export function bindAnswerEvaluationEvents() {
   });
   document.getElementById('btn-approve-eval')?.addEventListener('click', async () => {
     const sample = appState.evaluations[0];
+    if (!sample) return;
     const score = Math.min(sample.maxMarks, Math.max(0, Number(evalState.teacherScore) || 0));
     evalState.teacherScore = score;
-    await apiClient.approveEvaluation(sample.evaluationId, {
-      finalApprovedMarks: score,
-      teacherAdjustmentNotes: evalState.teacherNotes,
-      teacherId: 'T-TN-48291'
-    });
-    if (!evalState.signedOff && appState.pendingEvalCount > 0) {
-      appState.pendingEvalCount -= 1;
+    try {
+      await apiClient.approveEvaluation(sample.evaluationId, {
+        finalApprovedMarks: score,
+        teacherAdjustmentNotes: evalState.teacherNotes,
+        teacherId: appState.currentUser?.id || 'T-TN-48291'
+      });
+      if (!evalState.signedOff && appState.pendingEvalCount > 0) {
+        appState.pendingEvalCount -= 1;
+      }
+      sample.status = 'Approved';
+      sample.teacherApprovedMarks = score;
+      evalState.signedOff = true;
+      showToast(`Evaluation for ${sample.studentName} approved with ${score} / ${sample.maxMarks} Marks!`, 'success');
+      triggerRender();
+    } catch (err) {
+      showToast(err.message || 'Failed to approve evaluation', 'error');
     }
-    sample.status = 'Approved';
-    sample.teacherApprovedMarks = score;
-    evalState.signedOff = true;
-    showToast(`Evaluation for ${sample.studentName} approved with ${score} / ${sample.maxMarks} Marks!`, 'success');
-    triggerRender();
   });
 }

@@ -366,6 +366,15 @@ export function signOutSession() {
   appState.lockedPaperQuestions = [];
   appState.pinnedQuestions = [];
   appState.syllabusBySubject = {};
+  appState.chapters = clone(INITIAL_SYLLABUS_DATA);
+  appState.questions = clone(INITIAL_QUESTION_BANK_DATA);
+  appState.resources = clone(RESOURCE_HUB_DATA.resources);
+  appState.assessments = clone(INITIAL_ASSESSMENTS);
+  appState.marksLedger = clone(INITIAL_MARKS_LEDGER);
+  appState.evaluations = clone(ANSWER_EVALUATION_SAMPLES);
+  appState.datasetStatus = null;
+  appState.apiTestResult = null;
+  appState.selectedEndpointIdx = 0;
   appState.selectedStudentId = STUDENTS_DATA[1].id;
   appState.activeTab = 'dashboard';
   appState.sessionEpoch += 1;

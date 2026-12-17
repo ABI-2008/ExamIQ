@@ -9,14 +9,23 @@ remedial drill generation, vocational education modules, and administrative secu
 
 import pathlib
 import sys
+import types
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 
-_ROOT_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
+_PKG_DIR = pathlib.Path(__file__).resolve().parent
+_ROOT_DIR = str(_PKG_DIR.parent)
 if _ROOT_DIR not in sys.path:
     sys.path.insert(0, _ROOT_DIR)
+
+try:
+    import backend  # noqa: F401
+except ModuleNotFoundError:
+    _pkg = types.ModuleType("backend")
+    _pkg.__path__ = [str(_PKG_DIR)]
+    sys.modules["backend"] = _pkg
 
 from backend.config import settings
 from backend.routers import (
@@ -161,6 +170,6 @@ if __name__ == "__main__":
         "backend.main:app",
         host=settings.BACKEND_HOST,
         port=settings.BACKEND_PORT,
-        reload=True
+        reload=settings.DEBUG,
     )
 

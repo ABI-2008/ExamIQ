@@ -2,6 +2,7 @@ import { apiClient } from '../api/client.js';
 import { SUBJECT_META, getSubjectQuestions } from '../data/subjectData.js';
 import {
   appState,
+  escapeHtml,
   getActiveUploadedFormat,
   showToast,
   syncSubjectWorkspace,
@@ -169,7 +170,12 @@ export function renderPaperGeneratorView() {
         pill.className = 'soft-panel font-mono text-xs';
         pill.style.padding = '0.2rem 0.3rem';
         pill.style.fontSize = '0.65rem';
-        pill.innerHTML = `<strong>${yr}</strong><br><span style="color:var(--primary);">${cnt} Qs</span>`;
+        const yrEl = document.createElement('strong');
+        yrEl.textContent = String(yr);
+        const cntEl = document.createElement('span');
+        cntEl.style.color = 'var(--primary)';
+        cntEl.textContent = `${cnt} Qs`;
+        pill.append(yrEl, document.createElement('br'), cntEl);
         pillWrap.appendChild(pill);
       });
     }
@@ -484,19 +490,19 @@ export function bindPaperGeneratorEvents() {
   const buildPaperWordHtml = (paper, includeAnswers) => {
     let body = `<div class="header-box">
       <div class="meta">GOVERNMENT OF TAMIL NADU — DIRECTORATE OF GOVERNMENT EXAMINATIONS</div>
-      <h1>${paper.title || 'Class 12 Examination'}</h1>
-      <div class="meta">${paper.subject || ''} • Time: ${paper.durationMinutes} Mins • Max Marks: ${paper.totalMarks}</div>
+      <h1>${escapeHtml(paper.title || 'Class 12 Examination')}</h1>
+      <div class="meta">${escapeHtml(paper.subject || '')} • Time: ${escapeHtml(paper.durationMinutes)} Mins • Max Marks: ${escapeHtml(paper.totalMarks)}</div>
     </div>`;
     (paper.sections || []).forEach((sec) => {
-      body += `<h2>${sec.name} ${sec.nameTamil ? '(' + sec.nameTamil + ')' : ''} — [${sec.totalMarks} Marks]</h2>`;
-      if (sec.instructions) body += `<p class="meta"><em>${sec.instructions}</em></p>`;
+      body += `<h2>${escapeHtml(sec.name)} ${sec.nameTamil ? '(' + escapeHtml(sec.nameTamil) + ')' : ''} — [${escapeHtml(sec.totalMarks)} Marks]</h2>`;
+      if (sec.instructions) body += `<p class="meta"><em>${escapeHtml(sec.instructions)}</em></p>`;
       (sec.questions || []).forEach((q) => {
-        body += `<p><strong>${q.no}.</strong> ${q.textEn || ''}${q.textTa ? '<br>' + q.textTa : ''} <strong>[${q.marks}M]</strong></p>`;
+        body += `<p><strong>${escapeHtml(q.no)}.</strong> ${escapeHtml(q.textEn || '')}${q.textTa ? '<br>' + escapeHtml(q.textTa) : ''} <strong>[${escapeHtml(q.marks)}M]</strong></p>`;
         if (q.options?.length) {
-          body += `<p class="meta">${q.options.map((o, i) => `(${String.fromCharCode(97 + i)}) ${o}`).join(' &nbsp;&nbsp; ')}</p>`;
+          body += `<p class="meta">${q.options.map((o, i) => `(${String.fromCharCode(97 + i)}) ${escapeHtml(o)}`).join(' &nbsp;&nbsp; ')}</p>`;
         }
         if (includeAnswers) {
-          body += `<p style="color:#0f766e;"><strong>Answer:</strong> ${q.answer || 'Verified'}</p>`;
+          body += `<p style="color:#0f766e;"><strong>Answer:</strong> ${escapeHtml(q.answer || 'Verified')}</p>`;
         }
       });
     });
@@ -581,7 +587,9 @@ export function bindPaperGeneratorEvents() {
             if (targetQ) {
               targetQ.textEn = rep.textEn || rep.text_en;
               targetQ.textTa = rep.textTa || rep.text_ta;
-              if (rep.options) targetQ.options = rep.options;
+              targetQ.options = Array.isArray(rep.options) ? rep.options : [];
+              if (rep.marks !== undefined) targetQ.marks = rep.marks;
+              if (rep.type) targetQ.type = rep.type;
               if (rep.answer) targetQ.answer = rep.answer;
               if (rep.chapter) targetQ.chapter = rep.chapter;
               if (rep.source) targetQ.source = rep.source;

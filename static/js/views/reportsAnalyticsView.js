@@ -1,6 +1,6 @@
 import { STUDENTS_DATA } from '../data/mockData.js';
 import { SUBJECT_META, getSubjectDashboardMetrics, getSubjectStudentDna } from '../data/subjectData.js';
-import { appState, showToast, t, triggerRender } from '../state.js';
+import { appState, escapeHtml, showToast, t, triggerRender } from '../state.js';
 import { cloneTemplate, downloadFile, downloadWordDocument, fillSelect, qs, setText, setVisible } from '../utils/dom.js';
 
 export function renderReportsAnalyticsView() {
@@ -111,22 +111,22 @@ export function bindReportsAnalyticsEvents() {
         const s = getSubjectStudentDna(activeSubj, raw);
         const grade = s.overallPercentage >= 90 ? 'A+' : s.overallPercentage >= 75 ? 'A' : 'B';
         rowsHtml += `<tr>
-          <td><strong>${s.rollNo}</strong></td>
-          <td>${s.name}</td>
-          <td class="text-center">${s.overallPercentage}%</td>
+          <td><strong>${escapeHtml(s.rollNo)}</strong></td>
+          <td>${escapeHtml(s.name)}</td>
+          <td class="text-center">${escapeHtml(s.overallPercentage)}%</td>
           <td class="text-center"><strong>${grade}</strong></td>
-          <td class="text-center">${s.rank}</td>
-          <td class="text-center">${s.attendance}</td>
-          <td>${(s.learningDna?.strengths || []).join(', ')}</td>
+          <td class="text-center">${escapeHtml(s.rank)}</td>
+          <td class="text-center">${escapeHtml(s.attendance)}</td>
+          <td>${escapeHtml((s.learningDna?.strengths || []).join(', '))}</td>
         </tr>`;
       });
 
       const html = `
         <div class="header-box">
           <div class="meta">GOVERNMENT OF TAMIL NADU — DEPARTMENT OF SCHOOL EDUCATION</div>
-          <h1>${school}</h1>
-          <h2>CLASS CURRICULAR PERFORMANCE AUDIT — ${activeSubj.toUpperCase()} (2026)</h2>
-          <div class="meta">Class: ${cls} • Subject: ${activeSubj} • Cohort Average: ${metrics.classAvg} • Board Readiness: ${metrics.readiness}</div>
+          <h1>${escapeHtml(school)}</h1>
+          <h2>CLASS CURRICULAR PERFORMANCE AUDIT — ${escapeHtml(activeSubj.toUpperCase())} (2026)</h2>
+          <div class="meta">Class: ${escapeHtml(cls)} • Subject: ${escapeHtml(activeSubj)} • Cohort Average: ${escapeHtml(metrics.classAvg)} • Board Readiness: ${escapeHtml(metrics.readiness)}</div>
         </div>
         <table>
           <thead>
@@ -137,7 +137,7 @@ export function bindReportsAnalyticsEvents() {
               <th class="text-center">Grade</th>
               <th class="text-center">Rank</th>
               <th class="text-center">Attendance</th>
-              <th>${activeSubj} Strengths</th>
+              <th>${escapeHtml(activeSubj)} Strengths</th>
             </tr>
           </thead>
           <tbody>
@@ -145,7 +145,7 @@ export function bindReportsAnalyticsEvents() {
           </tbody>
         </table>
         <div style="margin-top:24pt;display:flex;justify-content:space-between;">
-          <div><strong>${activeSubj} Teacher</strong><br><span class="meta">${teacherName}</span></div>
+          <div><strong>${escapeHtml(activeSubj)} Teacher</strong><br><span class="meta">${escapeHtml(teacherName)}</span></div>
           <div style="text-align:right;"><strong>Headmaster / Principal</strong><br><span class="meta">Dr. K. Arulmozhi</span></div>
         </div>
       `;
@@ -159,19 +159,19 @@ export function bindReportsAnalyticsEvents() {
       const html = `
         <div class="header-box">
           <div class="meta">GOVERNMENT OF TAMIL NADU — DEPARTMENT OF SCHOOL EDUCATION</div>
-          <h1>${school}</h1>
-          <h2>CLASS 12 PROGRESS CARD — ${activeSubj.toUpperCase()} (2026)</h2>
-          <div class="meta">Student: ${selectedStudent.name} • Roll #${selectedStudent.rollNo} • ${cls} • Academic Year 2026</div>
+          <h1>${escapeHtml(school)}</h1>
+          <h2>CLASS 12 PROGRESS CARD — ${escapeHtml(activeSubj.toUpperCase())} (2026)</h2>
+          <div class="meta">Student: ${escapeHtml(selectedStudent.name)} • Roll #${escapeHtml(selectedStudent.rollNo)} • ${escapeHtml(cls)} • Academic Year 2026</div>
         </div>
         <table>
-          <tr><th style="width:30%;">Overall Marks</th><td><strong>${selectedStudent.overallPercentage}% (${gradeLabel})</strong></td></tr>
-          <tr><th>Cohort Rank</th><td>${selectedStudent.rank} of ${appState.currentClass?.studentsCount || 46}</td></tr>
-          <tr><th>Class Attendance</th><td>${selectedStudent.attendance}</td></tr>
-          <tr><th>Key Strengths (${activeSubj})</th><td>${(selectedStudent.learningDna?.strengths || []).join(', ')}</td></tr>
-          <tr><th>Teacher Observations &amp; Action Plan</th><td>${selectedStudent.name} demonstrates strong consistency in ${(selectedStudent.learningDna?.strengths || []).join(', ')}. ${selectedStudent.learningDna?.recommendedAction || ''}</td></tr>
+          <tr><th style="width:30%;">Overall Marks</th><td><strong>${escapeHtml(selectedStudent.overallPercentage)}% (${gradeLabel})</strong></td></tr>
+          <tr><th>Cohort Rank</th><td>${escapeHtml(selectedStudent.rank)} of ${escapeHtml(appState.currentClass?.studentsCount || 46)}</td></tr>
+          <tr><th>Class Attendance</th><td>${escapeHtml(selectedStudent.attendance)}</td></tr>
+          <tr><th>Key Strengths (${escapeHtml(activeSubj)})</th><td>${escapeHtml((selectedStudent.learningDna?.strengths || []).join(', '))}</td></tr>
+          <tr><th>Teacher Observations &amp; Action Plan</th><td>${escapeHtml(selectedStudent.name)} demonstrates strong consistency in ${escapeHtml((selectedStudent.learningDna?.strengths || []).join(', '))}. ${escapeHtml(selectedStudent.learningDna?.recommendedAction || '')}</td></tr>
         </table>
         <div style="margin-top:30pt;display:flex;justify-content:space-between;">
-          <div><strong>${activeSubj} Staff</strong><br><span class="meta">${teacherName}</span></div>
+          <div><strong>${escapeHtml(activeSubj)} Staff</strong><br><span class="meta">${escapeHtml(teacherName)}</span></div>
           <div style="text-align:right;"><strong>Principal / Headmaster</strong><br><span class="meta">Dr. K. Arulmozhi</span></div>
         </div>
       `;
@@ -190,16 +190,16 @@ export function bindReportsAnalyticsEvents() {
     const html = `
       <div class="header-box">
         <div class="meta">GOVERNMENT OF TAMIL NADU — DEPARTMENT OF SCHOOL EDUCATION</div>
-        <h1>${school}</h1>
-        <h2>OFFICIAL PARENT PROGRESS SLIP — ${activeSubj.toUpperCase()} (2026)</h2>
-        <div class="meta">Student: ${selectedStudent.name} • Roll #${selectedStudent.rollNo} • Academic Year 2026</div>
+        <h1>${escapeHtml(school)}</h1>
+        <h2>OFFICIAL PARENT PROGRESS SLIP — ${escapeHtml(activeSubj.toUpperCase())} (2026)</h2>
+        <div class="meta">Student: ${escapeHtml(selectedStudent.name)} • Roll #${escapeHtml(selectedStudent.rollNo)} • Academic Year 2026</div>
       </div>
       <table>
-        <tr><th>Subject</th><td>${activeSubj}</td></tr>
-        <tr><th>Overall Score</th><td><strong>${selectedStudent.overallPercentage}% (${gradeLabel})</strong></td></tr>
-        <tr><th>Rank in Class</th><td>${selectedStudent.rank}</td></tr>
-        <tr><th>Attendance</th><td>${selectedStudent.attendance}</td></tr>
-        <tr><th>Teacher Recommendation</th><td>${selectedStudent.learningDna?.recommendedAction || 'Continue regular practice.'}</td></tr>
+        <tr><th>Subject</th><td>${escapeHtml(activeSubj)}</td></tr>
+        <tr><th>Overall Score</th><td><strong>${escapeHtml(selectedStudent.overallPercentage)}% (${gradeLabel})</strong></td></tr>
+        <tr><th>Rank in Class</th><td>${escapeHtml(selectedStudent.rank)}</td></tr>
+        <tr><th>Attendance</th><td>${escapeHtml(selectedStudent.attendance)}</td></tr>
+        <tr><th>Teacher Recommendation</th><td>${escapeHtml(selectedStudent.learningDna?.recommendedAction || 'Continue regular practice.')}</td></tr>
       </table>
     `;
     downloadWordDocument(`parent-slip-${selectedStudent.rollNo}-${activeSubj.toLowerCase().replace(/\s+/g, '-')}.doc`, `Parent Progress Slip`, html);

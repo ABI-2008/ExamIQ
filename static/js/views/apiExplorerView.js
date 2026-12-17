@@ -180,15 +180,21 @@ export function bindApiExplorerEvents() {
     appState.apiTesting = true;
     triggerRender();
     showToast(`Dispatching test request to: ${ep.method} ${ep.path}`, 'info');
-    const result = await apiClient.testEndpoint(ep);
-    appState.apiTestResult = result;
-    appState.apiTesting = false;
-    if (result.error) {
-      showToast('Live backend not reachable, displaying contract mock sample.', 'warning');
-    } else {
-      showToast(`Response received: ${result.status}`, 'success');
+    try {
+      const result = await apiClient.testEndpoint(ep);
+      appState.apiTestResult = result;
+      if (result.error) {
+        showToast('Live backend not reachable, displaying contract mock sample.', 'warning');
+      } else {
+        showToast(`Response received: ${result.status}`, 'success');
+      }
+    } catch (err) {
+      appState.apiTestResult = { status: 'Error', error: err.message };
+      showToast('Request failed: ' + err.message, 'error');
+    } finally {
+      appState.apiTesting = false;
+      triggerRender();
     }
-    triggerRender();
   });
 
   document.getElementById('btn-download-openapi')?.addEventListener('click', () => {

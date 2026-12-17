@@ -27,10 +27,11 @@ def _require_admin(authorization: Optional[str]) -> dict:
 
 
 @router.get("/audit-logs", summary="Retrieve System Audit Trails")
-async def get_audit_logs():
+async def get_audit_logs(authorization: Optional[str] = Header(None)):
     """
     Tracks teacher approvals, mark adjustments, lock overrides, and login activity.
     """
+    _require_admin(authorization)
     return {
         "totalLogs": len(db.audit_logs),
         "logs": db.audit_logs,
@@ -38,10 +39,11 @@ async def get_audit_logs():
 
 
 @router.get("/schools", summary="List Connected School Tenants (U-DISE Registry)")
-async def get_schools():
+async def get_schools(authorization: Optional[str] = Header(None)):
     """
     Returns verified government and aided school tenants with U-DISE IDs.
     """
+    _require_admin(authorization)
     return {
         "total": len(db.school_data["schools"]),
         "schools": db.school_data["schools"],
