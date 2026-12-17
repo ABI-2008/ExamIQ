@@ -1,0 +1,129 @@
+<template id="tpl-dashboard">
+  <div class="page-container" style="max-width:100%;gap:0.45rem;">
+    <section class="anim-enter flex-between" style="gap:0.5rem;">
+      <div class="flex-row" style="gap:0.55rem;">
+        <h1 class="page-title" style="font-size:1.22rem;" data-el="hero-title"></h1>
+        <span class="badge badge-primary" data-el="dash-subj-pill"></span>
+        <span class="badge badge-secondary" data-el="dash-lock-pill"></span>
+      </div>
+      <span class="text-xs muted" style="font-weight:600;" data-el="role-scope-badge"></span>
+    </section>
+
+    <!-- STEP 1: Check Your Lessons -->
+    <section class="guided-step-card anim-enter anim-delay-1">
+      <div class="flex-between" style="gap:0.65rem;">
+        <div class="flex-row" style="gap:0.6rem;">
+          <span class="step-num-badge">1</span>
+          <div>
+            <div class="flex-row" style="gap:0.45rem;">
+              <h2 class="section-title" data-el="step1-title"></h2>
+              <span class="badge badge-secondary" data-el="step1-badge"></span>
+              <span class="text-xs muted hide-sm" data-el="step1-sub"></span>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline" style="padding:0.38rem 0.78rem;font-size:0.76rem;" data-dash-go="teaching-progress">
+          <span class="material-symbols-outlined" style="font-size:0.95rem;">edit</span>
+          <span data-el="step1-btn"></span>
+        </button>
+      </div>
+
+      <div class="progress-track" style="margin-top:0.5rem;height:0.4rem;">
+        <div class="progress-fill" style="background:linear-gradient(90deg, var(--secondary), var(--primary));" data-el="step1-bar"></div>
+      </div>
+
+      <div class="grid grid-3" style="margin-top:0.52rem;gap:0.48rem;" data-el="step1-units"></div>
+    </section>
+
+    <div class="flow-connector" aria-hidden="true">
+      <span class="flow-connector-icon">
+        <span class="material-symbols-outlined" style="font-size:1.05rem;">south</span>
+      </span>
+    </div>
+
+    <!-- STEP 2: Generate Question Paper (Current Focus) -->
+    <section class="guided-step-card guided-step-focus">
+      <div class="flex-between" style="gap:0.65rem;">
+        <div class="flex-row" style="gap:0.6rem;">
+          <span class="step-num-badge">2</span>
+          <div>
+            <div class="flex-row" style="gap:0.45rem;">
+              <h2 class="section-title" data-el="step2-title"></h2>
+              <span class="badge badge-primary" data-el="step2-badge"></span>
+              <span class="text-xs muted hide-sm" data-el="step2-sub"></span>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" id="btn-guided-generate" class="btn btn-primary" style="padding:0.46rem 0.92rem;font-size:0.78rem;">
+          <span data-el="step2-btn"></span>
+          <span class="material-symbols-outlined" style="font-size:0.98rem;">arrow_forward</span>
+        </button>
+      </div>
+
+      <div class="grid grid-3" style="margin-top:0.58rem;gap:0.55rem;" data-el="preset-grid"></div>
+    </section>
+
+    <div class="flow-connector" aria-hidden="true">
+      <span class="flow-connector-icon">
+        <span class="material-symbols-outlined" style="font-size:1.05rem;">south</span>
+      </span>
+    </div>
+
+    <!-- STEP 3: Marks & Extra Help -->
+    <section class="guided-step-card anim-enter anim-delay-3">
+      <div class="flex-between" style="gap:0.65rem;">
+        <div class="flex-row" style="gap:0.6rem;">
+          <span class="step-num-badge">3</span>
+          <div>
+            <div class="flex-row" style="gap:0.45rem;">
+              <h2 class="section-title" data-el="step3-title"></h2>
+              <span class="text-xs muted hide-sm" data-el="step3-sub"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex-row" style="gap:0.45rem;">
+          <button type="button" class="btn btn-primary" style="padding:0.4rem 0.82rem;font-size:0.76rem;" data-dash-go="marks-management">
+            <span data-el="step3-marks-btn"></span>
+          </button>
+          <button type="button" class="btn btn-outline" style="padding:0.4rem 0.82rem;font-size:0.76rem;" data-dash-go="remedial-and-homework">
+            <span data-el="step3-notes-btn"></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-4" style="margin-top:0.55rem;gap:0.48rem;" data-el="step3-pills">
+        <button type="button" class="unit-pill progress" style="cursor:pointer;justify-content:flex-start;" data-dash-go="answer-evaluation">
+          <span class="material-symbols-outlined" style="font-size:0.95rem;flex-shrink:0;">assignment</span>
+          <span class="unit-pill-text" data-el="step3-pending-pill"></span>
+        </button>
+        <button type="button" class="unit-pill done" style="cursor:pointer;justify-content:flex-start;" data-dash-go="student-insights">
+          <span class="material-symbols-outlined" style="font-size:0.95rem;flex-shrink:0;">group</span>
+          <span class="unit-pill-text" data-el="step3-students-pill"></span>
+        </button>
+        <button type="button" class="unit-pill" style="cursor:pointer;justify-content:flex-start;" data-dash-go="question-bank">
+          <span class="material-symbols-outlined" style="font-size:0.95rem;color:var(--primary);flex-shrink:0;">inventory_2</span>
+          <span class="unit-pill-text" data-el="step3-qbank-pill"></span>
+        </button>
+        <button type="button" class="unit-pill" style="cursor:pointer;justify-content:flex-start;" data-dash-go="resource-hub">
+          <span class="material-symbols-outlined" style="font-size:0.95rem;color:var(--primary);flex-shrink:0;">library_books</span>
+          <span class="unit-pill-text" data-el="step3-guides-pill"></span>
+        </button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<template id="tpl-guided-preset">
+  <button type="button" class="preset-tile">
+    <div class="flex-row" style="gap:0.65rem;flex-wrap:nowrap;">
+      <span class="material-symbols-outlined" style="font-size:1.35rem;color:var(--primary);" data-el="preset-icon"></span>
+      <div>
+        <div style="font-size:0.86rem;font-weight:700;" data-el="preset-name"></div>
+        <div class="text-xs muted" data-el="preset-marks"></div>
+      </div>
+    </div>
+    <span class="badge badge-neutral font-mono" data-el="preset-chip"></span>
+  </button>
+</template>

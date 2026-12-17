@@ -1,0 +1,93 @@
+<template id="tpl-reports-analytics">
+  <div class="page-container">
+    <header class="flex-between" style="align-items:flex-start;">
+      <div>
+        <div class="flex-row">
+          <h1 class="page-title" data-el="page-title"></h1>
+          <span class="badge badge-primary">HSC 2026 Performance</span>
+        </div>
+        <p class="page-subtitle">Student performance transcripts, school-approved parent progress cards, and departmental analytics.</p>
+      </div>
+
+      <div class="flex-row no-print" style="justify-content:flex-end;">
+        <button type="button" id="btn-print-report" class="btn btn-surface">
+          <span class="material-symbols-outlined" style="font-size:1rem;">print</span>
+          <span data-el="print-label"></span>
+        </button>
+        <button type="button" id="btn-export-reports-csv" class="btn btn-outline" title="Export Performance as CSV">
+          <span class="material-symbols-outlined" style="font-size:1rem;">file_download</span>
+          <span>Export (CSV)</span>
+        </button>
+        <button type="button" id="btn-export-reports-word" class="btn btn-surface" title="Export Performance as Word Document">
+          <span class="material-symbols-outlined" style="font-size:1rem;">description</span>
+          <span>Word (.doc)</span>
+        </button>
+        <button type="button" id="btn-export-parent-slips" class="btn btn-primary">
+          <span class="material-symbols-outlined" style="font-size:1rem;">picture_as_pdf</span>
+          <span data-el="export-label"></span>
+        </button>
+      </div>
+    </header>
+
+    <div class="flex-between no-print">
+      <div class="segmented-pill" style="width:fit-content;">
+        <button type="button" id="rep-tab-summary" class="segmented-btn">Class Curricular Audit</button>
+        <button type="button" id="rep-tab-parent" class="segmented-btn">School-Approved Parent Progress Card</button>
+      </div>
+
+      <div class="flex-row" data-el="student-picker-wrap" hidden>
+        <label for="rep-student-select" class="text-xs muted" style="font-weight:700;" data-el="student-label"></label>
+        <select id="rep-student-select" class="select" style="width:auto;min-width:15rem;"></select>
+      </div>
+    </div>
+
+    <section class="grid grid-3" data-el="summary-pane" hidden>
+      <div class="card">
+        <div class="text-xs muted" style="font-weight:700;text-transform:uppercase;" data-el="kpi1-label"></div>
+        <div class="kpi-value" style="color:var(--primary);margin-top:0.4rem;" data-el="rep-kpi1-val">74.2%</div>
+        <div class="text-xs" style="color:var(--secondary);font-weight:700;margin-top:0.35rem;" data-el="rep-kpi1-sub">↑ 5.8% improvement from baseline</div>
+      </div>
+      <div class="card">
+        <div class="text-xs muted" style="font-weight:700;text-transform:uppercase;" data-el="kpi2-label"></div>
+        <div class="kpi-value" style="color:var(--secondary);margin-top:0.4rem;" data-el="rep-kpi2-val">82.6%</div>
+        <div class="text-xs muted" style="margin-top:0.35rem;" data-el="rep-kpi2-sub">Students on distinction path</div>
+      </div>
+      <div class="card">
+        <div class="text-xs muted" style="font-weight:700;text-transform:uppercase;" data-el="kpi3-label"></div>
+        <div class="kpi-value" style="color:var(--tertiary);margin-top:0.4rem;" data-el="rep-kpi3-val">88.9%</div>
+        <div class="text-xs muted" style="margin-top:0.35rem;" data-el="rep-kpi3-sub">Targeted misconceptions resolved</div>
+      </div>
+    </section>
+
+    <section class="card card-lg" style="max-width:44rem;margin:0 auto;width:100%;display:flex;flex-direction:column;gap:1rem;" data-el="parent-pane" hidden>
+      <div style="text-align:center;padding-bottom:1rem;border-bottom:2px solid var(--primary);">
+        <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--outline);" data-el="card-school"></div>
+        <h2 style="margin:0.3rem 0;font-size:1.1rem;font-weight:800;" data-el="card-heading">Class 12 Mid-Term Curricular Progress Card (2026)</h2>
+        <div class="font-mono text-xs muted" data-el="card-student-meta"></div>
+      </div>
+
+      <div class="soft-panel grid grid-2 text-xs" style="gap:0.65rem;">
+        <div><strong>Overall Marks:</strong> <span data-el="card-marks"></span></div>
+        <div><strong>Cohort Rank:</strong> <span data-el="card-rank"></span></div>
+        <div><strong>Class Attendance:</strong> <span data-el="card-attendance"></span></div>
+        <div><strong>Progress Lock Topics Tested:</strong> <span data-el="card-topics-tested">Verified Taught Units</span></div>
+      </div>
+
+      <div class="text-xs">
+        <strong>Teacher Observations:</strong>
+        <p class="muted" style="margin:0.3rem 0 0;line-height:1.55;" data-el="card-observations"></p>
+      </div>
+
+      <div class="flex-between" style="padding-top:1.25rem;border-top:1px solid var(--surface-container);font-size:0.76rem;text-align:center;">
+        <div>
+          <strong style="color:var(--primary);" data-el="card-teacher-name">Subject Teacher</strong>
+          <div class="muted" style="font-size:0.68rem;" data-el="card-teacher-role">Department Staff</div>
+        </div>
+        <div>
+          <strong style="color:var(--secondary);" data-el="card-principal-name">Dr. K. Arulmozhi</strong>
+          <div class="muted" style="font-size:0.68rem;" data-el="card-principal-sub"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>

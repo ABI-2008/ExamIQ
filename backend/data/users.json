@@ -1,0 +1,283 @@
+{
+  "admin@gmail.com": {
+    "id": "A-TN-ADMIN-01",
+    "email": "admin@gmail.com",
+    "passwordHash": "pbkdf2_sha256$fbc016195bc05e7a39f63536160f2e6f$08e63cc6a76c5978bee59dcd21975adb7f656ac8d2199ad1f2c2176698f85dbf",
+    "name": "Dr. K. Arulmozhi",
+    "nameTamil": "முனைவர் கே. அருள்மொழி",
+    "role": "admin",
+    "department": "Principal & Examination Controller",
+    "allowedSubjects": [
+      "Tamil",
+      "English",
+      "Physics",
+      "Chemistry",
+      "Mathematics",
+      "Commerce",
+      "Accountancy",
+      "Computer Science",
+      "Computer Applications",
+      "Automobile Technology"
+    ],
+    "classesAssigned": [
+      "12-A",
+      "12-B",
+      "12-C",
+      "12-V1",
+      "12-V2"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "DA",
+    "isSystemProtected": true,
+    "createdAt": 1797444133
+  },
+  "physics@gmail.com": {
+    "id": "T-TN-PHY-01",
+    "email": "physics@gmail.com",
+    "passwordHash": "pbkdf2_sha256$9d8eda2f74a103e92fd0e3db863e62e0$9a318444892e9d0075bd68c4ac1a16307b26a5f9e969921a437e3d1df2711d63",
+    "name": "Prof. R. Sundararajan",
+    "nameTamil": "பேரா. இரா. சுந்தரராஜன்",
+    "role": "staff",
+    "department": "Department of Physics",
+    "allowedSubjects": [
+      "Physics"
+    ],
+    "classesAssigned": [
+      "12-A",
+      "12-B"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "PS",
+    "isSystemProtected": false,
+    "createdAt": 1797444133
+  },
+  "chemistry@gmail.com": {
+    "id": "T-TN-CHE-01",
+    "email": "chemistry@gmail.com",
+    "passwordHash": "pbkdf2_sha256$f17f567d38a1d105e737c4d5eb0b82d3$d2ac797717f784eab5612398e01211b898c55cb2c33ae8b0d5d7d76439aac33f",
+    "name": "Dr. S. Kavitha",
+    "nameTamil": "முனைவர் ச. கவிதா",
+    "role": "staff",
+    "department": "Department of Chemistry",
+    "allowedSubjects": [
+      "Chemistry"
+    ],
+    "classesAssigned": [
+      "12-A",
+      "12-B"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "DK",
+    "isSystemProtected": false,
+    "createdAt": 1797444133
+  },
+  "mathematics@gmail.com": {
+    "id": "T-TN-MAT-01",
+    "email": "mathematics@gmail.com",
+    "passwordHash": "pbkdf2_sha256$ec821db1d477ef63f8625e09dc613c4c$ede19a8efd8c94ef2b61a79b34b2cf81a478a4ceff54c7f80226e5cc0264dde5",
+    "name": "K. Meenakshi Sundaram",
+    "nameTamil": "கே. மீனாட்சி சுந்தரம்",
+    "role": "staff",
+    "department": "Department of Mathematics",
+    "allowedSubjects": [
+      "Mathematics"
+    ],
+    "classesAssigned": [
+      "12-A",
+      "12-B"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "KS",
+    "isSystemProtected": false,
+    "createdAt": 1797444133
+  },
+  "commerce@gmail.com": {
+    "id": "T-TN-COM-01",
+    "email": "commerce@gmail.com",
+    "passwordHash": "pbkdf2_sha256$c2fd6a1a3ec3268bb5c3032635267c5a$aac7a24bc9bc1d3762412b363570b0ee1b9111ed772cd7c17c10bd7da4b5c5a6",
+    "name": "M. Selvamani",
+    "nameTamil": "ம. செல்வமணி",
+    "role": "staff",
+    "department": "Department of Commerce",
+    "allowedSubjects": [
+      "Commerce"
+    ],
+    "classesAssigned": [
+      "12-C"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "MS",
+    "isSystemProtected": false,
+    "createdAt": 1797444133
+  },
+  "accountancy@gmail.com": {
+    "id": "T-TN-ACC-01",
+    "email": "accountancy@gmail.com",
+    "passwordHash": "pbkdf2_sha256$1707aa0f8a7fe10f662b89b9a5625600$e566275e4643146c50a67d76ea06cbde86c2c1f355af7a6de9ac0691560b1881",
+    "name": "P. Deepa",
+    "nameTamil": "ப. தீபா",
+    "role": "staff",
+    "department": "Department of Accountancy",
+    "allowedSubjects": [
+      "Accountancy"
+    ],
+    "classesAssigned": [
+      "12-C"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "PD",
+    "isSystemProtected": false,
+    "createdAt": 1797444133
+  },
+  "computerscience@gmail.com": {
+    "id": "T-TN-CSC-01",
+    "email": "computerscience@gmail.com",
+    "passwordHash": "pbkdf2_sha256$db873063dc0272899bf71cb9e6737f4a$b285b66848ad517ce466e6d3a81836b0123161a580c3ec9366b2377c4ec3c6c6",
+    "name": "V. Karthikeyan",
+    "nameTamil": "வ. கார்த்திகேயன்",
+    "role": "staff",
+    "department": "Department of Computer Science",
+    "allowedSubjects": [
+      "Computer Science"
+    ],
+    "classesAssigned": [
+      "12-B"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "VK",
+    "isSystemProtected": false,
+    "createdAt": 1797444133
+  },
+  "computerapplications@gmail.com": {
+    "id": "T-TN-CAP-01",
+    "email": "computerapplications@gmail.com",
+    "passwordHash": "pbkdf2_sha256$9a12df64f6fa296d71000e33475a1746$c1b381650ca94fc9b489a71ca29b4a6a4d1cbd17ed4082ff671689ba5335b37e",
+    "name": "N. Priyadharshini",
+    "nameTamil": "ந. பிரியதர்ஷினி",
+    "role": "staff",
+    "department": "Department of Computer Applications",
+    "allowedSubjects": [
+      "Computer Applications"
+    ],
+    "classesAssigned": [
+      "12-C"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "NP",
+    "isSystemProtected": false,
+    "createdAt": 1797444134
+  },
+  "automobiletechnology@gmail.com": {
+    "id": "T-TN-AUT-01",
+    "email": "automobiletechnology@gmail.com",
+    "passwordHash": "pbkdf2_sha256$f3af4bd85fc70460593b51f6bb43aea7$771f47f25d6ada2a2170bea37d28c3923c3c510d09200c2ce736922c48a4796d",
+    "name": "S. Muruganandam",
+    "nameTamil": "ச. முருகானந்தம்",
+    "role": "staff",
+    "department": "Department of Automobile Technology",
+    "allowedSubjects": [
+      "Automobile Technology"
+    ],
+    "classesAssigned": [
+      "12-V2"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "SM",
+    "isSystemProtected": false,
+    "createdAt": 1797444134
+  },
+  "meenakshi.pgt@tnschools.gov.in": {
+    "id": "T-TN-48291",
+    "email": "meenakshi.pgt@tnschools.gov.in",
+    "passwordHash": "pbkdf2_sha256$185abf708187faf8b3d28364612dba21$ba5d8f5d387c94d95d6a3dd41d5328625b4bac8c9a23f5e4d3785d95794de7c1",
+    "name": "K. Meenakshi Sundaram",
+    "nameTamil": "கே. மீனாட்சி சுந்தரம்",
+    "role": "teacher",
+    "department": "Department of Mathematics",
+    "allowedSubjects": [
+      "Mathematics"
+    ],
+    "classesAssigned": [
+      "12-A",
+      "12-B"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "KS",
+    "isSystemProtected": false,
+    "createdAt": 1797444134
+  },
+  "tamil@gmail.com": {
+    "id": "T-TN-TAM-01",
+    "email": "tamil@gmail.com",
+    "passwordHash": "pbkdf2_sha256$a4499645a57ae8a8f2c7e63b5eb340ce$af2768de32bc4adca792b0a588b8a1f366d265a2d8b6146befdd04d2739cf73e",
+    "name": "Pulavar M. Ilanchezhian",
+    "nameTamil": "புலவர் ம. இளஞ்செழியன்",
+    "role": "staff",
+    "department": "Department of Tamil",
+    "allowedSubjects": [
+      "Tamil"
+    ],
+    "classesAssigned": [
+      "12-A",
+      "12-B",
+      "12-C"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "PI",
+    "isSystemProtected": false,
+    "createdAt": 1797491300
+  },
+  "english@gmail.com": {
+    "id": "T-TN-ENG-01",
+    "email": "english@gmail.com",
+    "passwordHash": "pbkdf2_sha256$b46124d657cc088e34e24e2904d7ed31$5fd99ad21581055f77485144ba34a3a88ac6111a8d0c9506237972e24c061185",
+    "name": "Prof. A. Catherine Mary",
+    "nameTamil": "பேரா. அ. கேத்தரின் மேரி",
+    "role": "staff",
+    "department": "Department of English",
+    "allowedSubjects": [
+      "English"
+    ],
+    "classesAssigned": [
+      "12-A",
+      "12-B",
+      "12-C"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "PM",
+    "isSystemProtected": false,
+    "createdAt": 1797491300
+  },
+  "darsan.computerscience@gmail.com": {
+    "id": "T-TN-A866C",
+    "email": "darsan.computerscience@gmail.com",
+    "passwordHash": "pbkdf2_sha256$a9bb67f9a7b2ca5071f0f7a22cb1d7ff$7b40240fcebd21f9be2d8c742a3d55001e7ad6ee95ca30c8a4658699aadf9541",
+    "name": "Darsan",
+    "nameTamil": "Darsan",
+    "role": "staff",
+    "department": "Department of Computer Science",
+    "allowedSubjects": [
+      "Computer Science"
+    ],
+    "classesAssigned": [
+      "12-V2"
+    ],
+    "schoolId": "33240100201",
+    "schoolName": "Govt Model Higher Secondary School, Madurai",
+    "initials": "DA",
+    "isSystemProtected": false,
+    "createdAt": 1797512210
+  }
+}

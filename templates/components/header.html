@@ -1,0 +1,78 @@
+<template id="tpl-header">
+  <header class="top-header">
+    <div class="flex-row" style="flex:1;min-width:0;gap:0.85rem;flex-wrap:nowrap;">
+      <button id="btn-mobile-menu" type="button" class="mobile-menu-btn" aria-label="Toggle navigation">
+        <span class="material-symbols-outlined">menu</span>
+      </button>
+
+      <div style="min-width:0;">
+        <div style="font-size:1.05rem;font-weight:700;color:var(--on-surface);letter-spacing:-0.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" data-el="header-greeting"></div>
+        <div class="text-xs muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" data-el="header-subline"></div>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <div class="segmented-pill" role="group" aria-label="Language switch">
+        <button type="button" id="btn-lang-en" class="segmented-btn">EN</button>
+        <button type="button" id="btn-lang-ta" class="segmented-btn">தமிழ்</button>
+      </div>
+
+      <div class="header-dropdown-wrap" data-header-dropdown>
+        <button id="btn-notifications" type="button" class="icon-circle-btn" aria-label="Notifications">
+          <span class="material-symbols-outlined">notifications</span>
+          <span class="notif-dot" data-el="notif-dot" hidden></span>
+        </button>
+
+        <div class="popover-menu" data-el="notif-menu" hidden>
+          <div class="flex-between" style="padding-bottom:0.5rem;border-bottom:1px solid var(--outline-variant);">
+            <strong style="font-size:0.84rem;" data-el="notif-title"></strong>
+            <button id="btn-mark-all-read" type="button" class="btn-ghost" style="border:none;font-size:0.72rem;color:var(--primary);font-weight:700;padding:0.15rem 0.35rem;"></button>
+          </div>
+          <div style="max-height:17rem;overflow-y:auto;" data-el="notif-list"></div>
+        </div>
+      </div>
+
+      <div class="header-dropdown-wrap" data-header-dropdown>
+        <button type="button" id="btn-header-profile" class="profile-chip-btn" style="border-left:none;padding-left:0.2rem;">
+          <div class="avatar-circle" style="background:var(--primary-fixed);color:var(--on-primary-fixed);border-color:var(--primary-fixed-dim);" data-el="user-initials"></div>
+        </button>
+
+        <div class="popover-menu header-menu-md" data-el="profile-menu" hidden>
+          <div style="padding-bottom:0.6rem;border-bottom:1px solid var(--outline-variant);">
+            <div style="font-size:0.82rem;font-weight:700;" data-el="menu-user-name"></div>
+            <div class="text-xs muted" data-el="menu-user-role"></div>
+            <div class="text-xs muted" style="margin-top:0.25rem;" data-el="menu-school-name"></div>
+            <div class="badge badge-primary" style="margin-top:0.45rem;" data-el="menu-class-badge"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.2rem;padding-top:0.45rem;">
+            <button type="button" id="btn-profile-search" class="menu-option">
+              <span class="material-symbols-outlined" style="font-size:1rem;color:var(--secondary);">search</span>
+              <span data-el="menu-search-label"></span>
+            </button>
+            <button type="button" id="btn-profile-admin" class="menu-option">
+              <span class="material-symbols-outlined" style="font-size:1rem;color:var(--primary);">admin_panel_settings</span>
+              <span data-el="menu-admin-label"></span>
+            </button>
+            <button type="button" id="btn-header-signout" class="menu-option" style="color:var(--error);">
+              <span class="material-symbols-outlined" style="font-size:1rem;">logout</span>
+              <span data-el="menu-signout-label"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+</template>
+
+<template id="tpl-header-notif-item">
+  <div style="padding:0.6rem 0;border-bottom:1px solid var(--outline-variant);">
+    <div class="flex-between" style="gap:0.4rem;">
+      <span style="font-size:0.76rem;font-weight:700;display:flex;align-items:center;gap:0.35rem;">
+        <span style="width:0.4rem;height:0.4rem;border-radius:50%;background:var(--primary);display:inline-block;" data-el="unread-dot" hidden></span>
+        <span data-el="notif-item-title"></span>
+      </span>
+      <span style="font-size:0.66rem;color:var(--outline);" data-el="notif-item-time"></span>
+    </div>
+    <p class="text-xs muted" style="margin:0.2rem 0 0;line-height:1.4;" data-el="notif-item-desc"></p>
+  </div>
+</template>

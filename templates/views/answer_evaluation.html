@@ -1,0 +1,142 @@
+<template id="tpl-answer-evaluation">
+  <div class="page-container">
+    <header class="flex-between">
+      <div>
+        <div class="flex-row">
+          <h1 class="page-title" data-el="page-title"></h1>
+          <span class="badge badge-tertiary">Core Differentiator</span>
+        </div>
+        <p class="page-subtitle">Dual-pane handwriting OCR recognition with stepwise rubric grading, mathematical verification, and teacher audit trail.</p>
+      </div>
+
+      <div class="flex-row">
+        <span class="badge badge-neutral font-mono" style="padding:0.45rem 0.75rem;" data-el="queue-badge"></span>
+        <button type="button" id="btn-upload-scans" class="btn btn-primary">
+          <span class="material-symbols-outlined" style="font-size:1rem;">upload_file</span>
+          <span data-el="upload-label"></span>
+        </button>
+      </div>
+    </header>
+
+    <div class="card flex-between" style="padding:0.8rem 1rem;">
+      <div class="flex-row text-xs">
+        <strong data-el="student-label"></strong>
+        <span class="badge badge-primary" data-el="student-badge"></span>
+        <span class="muted">•</span>
+        <span class="muted" data-el="test-name"></span>
+      </div>
+      <div class="flex-row text-xs">
+        <strong data-el="confidence-label"></strong>
+        <strong style="color:var(--secondary);" data-el="confidence-score"></strong>
+        <span class="badge badge-secondary" data-el="confidence-tier"></span>
+      </div>
+    </div>
+
+    <div class="grid grid-2" style="gap:1.25rem;align-items:stretch;">
+      <section class="card flex-col" style="justify-content:space-between;gap:0.9rem;">
+        <div>
+          <div class="flex-between" style="padding-bottom:0.65rem;border-bottom:1px solid var(--surface-container);">
+            <div class="flex-row">
+              <span class="material-symbols-outlined" style="color:var(--primary);">document_scanner</span>
+              <strong class="text-xs">Scanned Student Answer Script (Class 12 Board Sheet)</strong>
+            </div>
+            <div class="flex-row" style="gap:0.25rem;">
+              <button type="button" id="btn-zoom-scan" class="btn-ghost" style="padding:0.25rem;" title="Zoom">
+                <span class="material-symbols-outlined" style="font-size:1.1rem;">zoom_in</span>
+              </button>
+              <button type="button" id="btn-reset-scan" class="btn-ghost" style="padding:0.25rem;" title="Reset">
+                <span class="material-symbols-outlined" style="font-size:1.1rem;">restart_alt</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="scan-sheet" style="margin-top:0.9rem;" data-el="scan-sheet">
+            <div class="flex-between font-mono" style="font-size:0.66rem;color:#64748b;padding-bottom:0.4rem;border-bottom:1px dashed #cbd5e1;">
+              <span>TN HSC EXAMINATION 2026</span>
+              <span>REGISTER NO: 33240100201214</span>
+              <span>PAGE 3</span>
+            </div>
+
+            <div style="margin-top:0.75rem;display:flex;flex-direction:column;gap:0.5rem;" class="text-xs">
+              <div style="font-weight:800;color:var(--primary);" data-el="scan-q-title"></div>
+              <div style="background:rgba(254, 243, 199, 0.55);border:1px solid rgba(252, 211, 77, 0.7);border-radius:0.5rem;padding:0.65rem;line-height:1.55;font-style:italic;">
+                <div style="font-size:0.64rem;font-weight:800;text-transform:uppercase;color:#64748b;font-style:normal;margin-bottom:0.25rem;">Student Working:</div>
+                <div data-el="scan-working-lines"></div>
+              </div>
+            </div>
+
+            <div class="flex-between" style="margin-top:0.8rem;padding-top:0.5rem;border-top:1px dashed #cbd5e1;font-size:0.68rem;color:#64748b;">
+              <span>Handwriting recognition: Dual (English numerals &amp; Tamil annotations)</span>
+              <strong style="color:var(--secondary);">100% Legibility</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex-between text-xs muted" style="padding-top:0.65rem;border-top:1px solid var(--surface-container);">
+          <span>OCR Region bounding: [X: 120, Y: 340, W: 820, H: 450]</span>
+          <span class="font-mono">Engine: TN-OCR-V3.8</span>
+        </div>
+      </section>
+
+      <section class="card flex-col" style="justify-content:space-between;gap:1rem;">
+        <div>
+          <div class="flex-between" style="padding-bottom:0.65rem;border-bottom:1px solid var(--surface-container);">
+            <div class="flex-row">
+              <span class="material-symbols-outlined" style="color:var(--secondary);">fact_check</span>
+              <strong class="text-xs">AI Rubric Breakdown &amp; Suggested Marks</strong>
+            </div>
+            <div class="flex-row">
+              <span class="text-xs muted" data-el="ai-rec-label"></span>
+              <strong style="font-size:1.1rem;color:var(--primary);" data-el="ai-rec-val"></strong>
+            </div>
+          </div>
+
+          <div class="flex-col" style="margin-top:0.9rem;gap:0.6rem;" data-el="steps-list"></div>
+
+          <div class="soft-panel flex-col" style="margin-top:1rem;gap:0.75rem;">
+            <div class="flex-between">
+              <label class="text-xs" style="font-weight:700;display:flex;align-items:center;gap:0.35rem;">
+                <span class="material-symbols-outlined" style="color:var(--tertiary);font-size:1rem;">edit</span>
+                Teacher Final Adjusted Score:
+              </label>
+              <div class="flex-row" style="gap:0.4rem;">
+                <input id="eval-teacher-score" type="number" step="0.5" min="0" class="input" style="width:4.5rem;text-align:center;font-weight:800;color:var(--primary);" />
+                <strong class="text-xs" data-el="max-marks-label"></strong>
+              </div>
+            </div>
+            <div>
+              <label class="field-label">Teacher Evaluation Audit Notes:</label>
+              <input id="eval-teacher-notes" class="input" />
+            </div>
+          </div>
+        </div>
+
+        <div class="flex-between" style="padding-top:0.65rem;border-top:1px solid var(--surface-container);">
+          <span class="font-mono text-xs muted" data-el="eval-status"></span>
+          <div class="flex-row">
+            <button type="button" id="btn-moderation" class="btn btn-surface">Send for Moderation</button>
+            <button type="button" id="btn-approve-eval" class="btn btn-secondary">
+              <span class="material-symbols-outlined" style="font-size:1rem;">gavel</span>
+              <span data-el="approve-label"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-eval-step">
+  <div class="card" style="padding:0.75rem;box-shadow:none;" data-el="step-card">
+    <div class="flex-between" style="align-items:flex-start;flex-wrap:nowrap;">
+      <div class="flex-row" style="align-items:flex-start;flex-wrap:nowrap;">
+        <span class="material-symbols-outlined" style="font-size:1.1rem;" data-el="step-icon"></span>
+        <div>
+          <div class="text-xs" style="font-weight:700;" data-el="step-desc"></div>
+          <div class="text-xs" style="color:var(--error);margin-top:0.2rem;" data-el="step-note" hidden></div>
+        </div>
+      </div>
+      <strong class="font-mono text-xs" style="color:var(--primary);white-space:nowrap;" data-el="step-marks"></strong>
+    </div>
+  </div>
+</template>

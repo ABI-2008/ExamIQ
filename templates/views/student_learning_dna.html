@@ -1,0 +1,124 @@
+<template id="tpl-student-learning-dna">
+  <div class="page-container">
+    <header class="flex-between">
+      <div>
+        <div class="flex-row">
+          <h1 class="page-title" data-el="page-title"></h1>
+          <span class="badge badge-secondary">Core Differentiator</span>
+        </div>
+        <p class="page-subtitle">Granular concept-level diagnostic profile tracking misconceptions, stepwise calculation accuracy, and personalized intervention paths.</p>
+      </div>
+
+      <div class="flex-row">
+        <label class="text-xs" style="font-weight:700;">Select Student:</label>
+        <select id="dna-student-select" class="select" style="width:auto;min-width:16rem;"></select>
+      </div>
+    </header>
+
+    <section class="card card-lg flex-between" style="gap:1.25rem;">
+      <div class="flex-row" style="gap:1rem;">
+        <div style="width:4rem;height:4rem;border-radius:1rem;background:var(--primary-fixed);color:var(--primary);font-weight:800;font-size:1.25rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;" data-el="initials"></div>
+        <div>
+          <div class="flex-row">
+            <h2 style="margin:0;font-size:1.2rem;font-weight:800;" data-el="student-name"></h2>
+            <span class="badge badge-neutral font-mono" data-el="roll-badge"></span>
+            <span class="badge badge-neutral font-mono" data-el="emis-badge"></span>
+          </div>
+          <div class="text-xs muted" style="margin-top:0.25rem;">
+            <span data-el="class-info"></span> • Higher Secondary Academic • Attendance: <strong data-el="attendance"></strong> • <span data-el="rank"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex-row">
+        <div class="soft-panel" style="text-align:center;padding:0.55rem 1rem;">
+          <div style="font-size:0.64rem;font-weight:700;text-transform:uppercase;color:var(--outline);">Overall Score</div>
+          <div class="kpi-value" style="font-size:1.45rem;color:var(--primary);" data-el="overall-score"></div>
+        </div>
+        <div class="soft-panel" style="text-align:center;padding:0.55rem 1rem;">
+          <div style="font-size:0.64rem;font-weight:700;text-transform:uppercase;color:var(--outline);">Stepwise Precision</div>
+          <div class="kpi-value" style="font-size:1.45rem;color:var(--secondary);" data-el="stepwise"></div>
+        </div>
+        <button type="button" id="btn-dna-launch-remedial" class="btn btn-primary" style="padding:0.75rem 1rem;">
+          <span class="material-symbols-outlined" style="font-size:1rem;">psychology</span>
+          <span>Launch Remedial Drill</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="grid grid-12" style="gap:1.25rem;align-items:start;">
+      <div class="col-span-8 flex-col" style="gap:1.25rem;">
+        <section class="card card-lg flex-col" style="gap:1rem;">
+          <div class="flex-between" style="padding-bottom:0.6rem;border-bottom:1px solid var(--surface-container);">
+            <strong class="text-sm flex-row"><span class="material-symbols-outlined" style="color:var(--primary);">insights</span>Granular Concept Mastery Matrix</strong>
+            <span class="font-mono text-xs muted" data-el="dna-engine-tag">TN-HSC Engine</span>
+          </div>
+          <div class="flex-col" style="gap:1rem;" data-el="mastery-list"></div>
+        </section>
+
+        <section class="card card-lg flex-col" style="gap:0.9rem;">
+          <div class="flex-between" style="padding-bottom:0.6rem;border-bottom:1px solid var(--surface-container);">
+            <strong class="text-sm flex-row"><span class="material-symbols-outlined" style="color:var(--error);">crisis_alert</span>Diagnosed Misconceptions &amp; Persistent Slips</strong>
+            <span class="badge badge-error" data-el="gaps-badge"></span>
+          </div>
+          <div class="flex-col" style="gap:0.9rem;" data-el="gaps-list"></div>
+          <div style="padding:1.5rem;text-align:center;" class="text-xs muted" data-el="gaps-empty" hidden>
+            <span class="material-symbols-outlined" style="color:var(--secondary);font-size:2rem;">task_alt</span>
+            <div style="font-weight:700;color:var(--on-surface);margin-top:0.3rem;">No critical misconceptions detected!</div>
+            <div>Student is performing within the 90th percentile across all assessed chapters.</div>
+          </div>
+        </section>
+      </div>
+
+      <div class="col-span-4 flex-col" style="gap:1.25rem;">
+        <section class="card hero-gradient flex-col" style="gap:0.75rem;">
+          <div class="flex-row">
+            <span class="material-symbols-outlined fill" style="color:var(--secondary-fixed);">auto_awesome</span>
+            <strong class="text-xs" style="text-transform:uppercase;color:var(--secondary-fixed);">AI Next-Lesson Recommendation</strong>
+          </div>
+          <p class="text-xs" style="margin:0;color:var(--on-primary-container);line-height:1.5;" data-el="recommended-action"></p>
+          <button type="button" id="btn-dna-remedial-card" class="btn btn-primary" style="width:100%;">
+            Generate Remedial Drill Now →
+          </button>
+        </section>
+
+        <section class="card flex-col" style="gap:0.75rem;">
+          <strong class="text-xs" style="text-transform:uppercase;">Validated Competencies &amp; Strengths</strong>
+          <div class="flex-col" style="gap:0.75rem;" data-el="strengths-list"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-dna-mastery-bar">
+  <div>
+    <div class="flex-between text-xs" style="font-weight:600;margin-bottom:0.35rem;">
+      <span data-el="label"></span>
+      <span class="font-mono" data-el="pct"></span>
+    </div>
+    <div class="progress-track" style="height:0.6rem;">
+      <div class="progress-fill" data-el="fill"></div>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-dna-gap">
+  <div class="card" style="background:var(--error-container);border-color:rgba(242,132,155,0.35);box-shadow:none;">
+    <div class="flex-between" style="margin-bottom:0.4rem;">
+      <strong class="text-xs flex-row"><span class="material-symbols-outlined" style="color:var(--error);font-size:1rem;">warning</span><span data-el="concept"></span></strong>
+      <span class="badge badge-error" data-el="severity"></span>
+    </div>
+    <p class="text-xs muted" style="margin:0;line-height:1.5;">
+      <strong style="color:var(--on-surface);">Evidence from Answer Sheets: </strong><span data-el="evidence"></span>
+    </p>
+    <div class="text-xs" style="color:var(--outline);margin-top:0.4rem;" data-el="frequency"></div>
+  </div>
+</template>
+
+<template id="tpl-dna-strength">
+  <div class="soft-panel flex-row text-xs" style="padding:0.55rem 0.7rem;">
+    <span class="material-symbols-outlined" style="color:var(--secondary);font-size:1rem;">check_circle</span>
+    <span data-el="text"></span>
+  </div>
+</template>

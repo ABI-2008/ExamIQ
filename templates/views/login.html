@@ -1,0 +1,210 @@
+<template id="tpl-login">
+  <main class="login-page">
+    <div class="login-shell">
+      <!-- Clean White Top Bar (matching reference layout in Greenish theme) -->
+      <header class="login-topbar">
+        <div class="flex-row" style="gap:0.65rem;">
+          <div class="brand-logo-box" style="width:2.15rem;height:2.15rem;font-size:0.85rem;border-radius:0.55rem;">IQ</div>
+          <div style="font-size:1.35rem;font-weight:800;letter-spacing:-0.025em;">
+            <span style="color:var(--secondary);">Exam</span><span style="color:#14261d;">IQ</span>
+          </div>
+          <span class="badge badge-secondary hide-sm" style="margin-left:0.35rem;" data-el="login-suite"></span>
+        </div>
+
+        <div class="flex-row" style="gap:0.85rem;">
+          <div class="segmented-pill" role="group" aria-label="Language switch">
+            <button type="button" id="login-lang-en" class="segmented-btn">EN</button>
+            <button type="button" id="login-lang-ta" class="segmented-btn">தமிழ்</button>
+          </div>
+          <button type="button" class="text-xs muted hide-sm" style="border:0;padding:0;background:none;font:inherit;cursor:pointer;" data-el="top-switch-prompt">Don't have an account?</button>
+          <button type="button" id="btn-top-auth-switch" class="btn btn-forest" style="padding:0.55rem 1.2rem;font-size:0.8rem;" data-el="top-switch-btn">Sign Up</button>
+        </div>
+      </header>
+
+      <!-- Soft Light-Green Content Area -->
+      <div class="login-body-grid">
+        <div class="login-form-col">
+          <!-- SIGN IN PANEL -->
+          <div id="panel-auth-signin" style="display:flex;flex-direction:column;gap:1.05rem;">
+            <h1 style="margin:0 0 0.2rem;font-size:2rem;font-weight:700;text-align:center;color:#14261d;letter-spacing:-0.02em;" data-el="login-heading">Log in</h1>
+
+            <div class="flex-col" style="gap:0.35rem;">
+              <label class="field-label" for="login-demo-select" style="color:#2b4739;font-size:0.76rem;margin:0;" data-el="login-quick-label">Quick Select Teacher / Admin</label>
+              <select id="login-demo-select" class="login-card-input" style="font-size:0.8rem;padding:0.55rem 0.75rem;">
+                <option value="admin@gmail.com|admin@123">Principal / Admin — admin@gmail.com</option>
+                <option value="tamil@gmail.com|tamil@123">Tamil Staff (தமிழ்) — tamil@gmail.com</option>
+                <option value="english@gmail.com|english@123">English Staff — english@gmail.com</option>
+                <option value="physics@gmail.com|physics@123">Physics Staff — physics@gmail.com</option>
+                <option value="chemistry@gmail.com|chemistry@123">Chemistry Staff — chemistry@gmail.com</option>
+                <option value="mathematics@gmail.com|mathematics@123">Mathematics Staff — mathematics@gmail.com</option>
+                <option value="commerce@gmail.com|commerce@123">Commerce Staff — commerce@gmail.com</option>
+                <option value="accountancy@gmail.com|accountancy@123">Accountancy Staff — accountancy@gmail.com</option>
+                <option value="computerscience@gmail.com|computerscience@123">Computer Science Staff — computerscience@gmail.com</option>
+                <option value="computerapplications@gmail.com|computerapplications@123">Computer Applications Staff — computerapplications@gmail.com</option>
+                <option value="automobiletechnology@gmail.com|automobiletechnology@123">Automobile Tech Staff — automobiletechnology@gmail.com</option>
+              </select>
+            </div>
+
+            <form id="login-form" style="display:flex;flex-direction:column;gap:0.9rem;">
+              <div>
+                <label class="field-label" for="login-email" style="color:#2b4739;" data-el="email-label">Email Address</label>
+                <input id="login-email" type="email" required class="login-card-input" placeholder="Enter your email address" />
+              </div>
+
+              <div>
+                <label class="field-label" for="login-password" style="color:#2b4739;" data-el="pw-label">Password</label>
+                <div class="input-icon-wrap">
+                  <input id="login-password" required class="login-card-input" style="padding-right:2.4rem;" placeholder="Enter your password" />
+                  <button type="button" id="btn-toggle-pw" class="trailing-btn" aria-label="Toggle password visibility">
+                    <span class="material-symbols-outlined" style="font-size:1.1rem;" data-el="pw-eye-icon"></span>
+                  </button>
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-forest" style="width:100%;padding:0.78rem 1rem;font-size:0.88rem;margin-top:0.25rem;" data-el="login-submit-btn">
+                <span class="spinner" data-el="login-spinner" hidden></span>
+                <span data-el="login-submit-label">Log In</span>
+              </button>
+
+              <div style="text-align:center;">
+                <span class="text-xs muted" data-el="login-forgot">Forgot Password?</span>
+              </div>
+            </form>
+          </div>
+
+          <!-- TEACHER SIGN UP PANEL -->
+          <div id="panel-auth-signup" style="display:flex;flex-direction:column;gap:0.9rem;" hidden>
+            <div style="text-align:center;">
+              <h1 style="margin:0;font-size:1.85rem;font-weight:700;color:#14261d;letter-spacing:-0.02em;" data-el="reg-heading">Sign Up</h1>
+              <p class="text-xs muted" style="margin:0.25rem 0 0;" data-el="reg-subheading">Register your teacher email and subject</p>
+            </div>
+
+            <form id="register-form" style="display:flex;flex-direction:column;gap:0.72rem;">
+              <div>
+                <label class="field-label" for="reg-name" style="color:#2b4739;" data-el="reg-name-label">Full Name</label>
+                <input id="reg-name" type="text" required class="login-card-input" placeholder="e.g. R. Anitha" />
+              </div>
+
+              <div>
+                <label class="field-label" for="reg-email" style="color:#2b4739;" data-el="reg-email-label">Teacher Email Address</label>
+                <input id="reg-email" type="email" required class="login-card-input" placeholder="e.g. anitha.tamil@school.edu" />
+              </div>
+
+              <div class="grid grid-2" style="gap:0.6rem;">
+                <div>
+                  <label class="field-label" for="reg-password" style="color:#2b4739;" data-el="reg-pw-label">Password</label>
+                  <input id="reg-password" type="password" required minlength="4" class="login-card-input" placeholder="Min 4 chars" />
+                </div>
+                <div>
+                  <label class="field-label" for="reg-subject" style="color:#2b4739;" data-el="reg-subj-label">Subject</label>
+                  <select id="reg-subject" class="login-card-input" required>
+                    <option value="Tamil">Tamil (தமிழ்)</option>
+                    <option value="English">English</option>
+                    <option value="Physics">Physics</option>
+                    <option value="Chemistry">Chemistry</option>
+                    <option value="Mathematics">Mathematics</option>
+                    <option value="Commerce">Commerce</option>
+                    <option value="Accountancy">Accountancy</option>
+                    <option value="Computer Science">Computer Science</option>
+                    <option value="Computer Applications">Computer Applications</option>
+                    <option value="Automobile Technology">Automobile Technology</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="field-label" style="color:#2b4739;" data-el="reg-classes-label">Classes Taught</label>
+                <div id="reg-classes-wrap" class="flex-row" style="gap:0.4rem;flex-wrap:wrap;">
+                  <label style="background:#ffffff;border:1px solid #d6e7dd;border-radius:0.45rem;padding:0.26rem 0.55rem;font-size:0.74rem;cursor:pointer;display:inline-flex;align-items:center;gap:0.3rem;"><input type="checkbox" value="12-A" checked /><span>12-A</span></label>
+                  <label style="background:#ffffff;border:1px solid #d6e7dd;border-radius:0.45rem;padding:0.26rem 0.55rem;font-size:0.74rem;cursor:pointer;display:inline-flex;align-items:center;gap:0.3rem;"><input type="checkbox" value="12-B" /><span>12-B</span></label>
+                  <label style="background:#ffffff;border:1px solid #d6e7dd;border-radius:0.45rem;padding:0.26rem 0.55rem;font-size:0.74rem;cursor:pointer;display:inline-flex;align-items:center;gap:0.3rem;"><input type="checkbox" value="12-C" /><span>12-C</span></label>
+                  <label style="background:#ffffff;border:1px solid #d6e7dd;border-radius:0.45rem;padding:0.26rem 0.55rem;font-size:0.74rem;cursor:pointer;display:inline-flex;align-items:center;gap:0.3rem;"><input type="checkbox" value="12-V1" /><span>12-V1</span></label>
+                  <label style="background:#ffffff;border:1px solid #d6e7dd;border-radius:0.45rem;padding:0.26rem 0.55rem;font-size:0.74rem;cursor:pointer;display:inline-flex;align-items:center;gap:0.3rem;"><input type="checkbox" value="12-V2" /><span>12-V2</span></label>
+                </div>
+                <label class="field-label" for="reg-other-classes" style="color:#2b4739;" data-el="reg-other-classes-label">Other class/section(s) (comma-separated)</label>
+                <input id="reg-other-classes" type="text" class="login-card-input" placeholder="e.g. 11-A, 11-B" aria-label="Other class or section names, comma-separated" />
+              </div>
+
+              <button type="submit" class="btn btn-forest" style="width:100%;padding:0.78rem 1rem;font-size:0.86rem;margin-top:0.2rem;" data-el="reg-submit-btn">
+                <span class="spinner" data-el="reg-spinner" hidden></span>
+                <span data-el="reg-submit-label">Create Account &amp; Enter Subject</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Calm Greenish Book-Stack Illustration (offline crisp SVG) -->
+        <div class="login-illustration-col" aria-hidden="true">
+          <svg class="login-book-svg" viewBox="0 0 420 340" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- Ground oval -->
+            <ellipse cx="215" cy="285" rx="150" ry="22" fill="#D4E8DC" />
+
+            <!-- Decorative botanical leaves -->
+            <path d="M115 205 C88 180 78 150 90 130 C110 145 120 175 115 205Z" fill="#9ED3B6" />
+            <path d="M108 175 C78 168 62 146 66 128 C88 134 102 152 108 175Z" fill="#BEE4CF" />
+            <path d="M298 188 C326 164 336 135 324 115 C304 130 294 160 298 188Z" fill="#9ED3B6" />
+            <path d="M306 160 C334 152 350 130 345 112 C324 118 310 138 306 160Z" fill="#BEE4CF" />
+
+            <!-- Sparkles -->
+            <path d="M92 92 L95 82 L98 92 L108 95 L98 98 L95 108 L92 98 L82 95 Z" fill="#63C696" />
+            <path d="M322 86 L324 78 L326 86 L334 88 L326 90 L324 98 L322 90 L314 88 Z" fill="#63C696" />
+            <circle cx="122" cy="74" r="3.5" fill="#9ED3B6" />
+            <circle cx="305" cy="64" r="3" fill="#9ED3B6" />
+
+            <!-- Bottom pink-coral/sage base book -->
+            <rect x="92" y="242" width="206" height="36" rx="5" fill="#1E7F53" />
+            <rect x="100" y="248" width="186" height="24" rx="3" fill="#F4FAF6" />
+            <rect x="92" y="242" width="44" height="36" rx="5" fill="#166843" />
+            <line x1="106" y1="250" x2="106" y2="270" stroke="#A9DFC1" stroke-width="2" />
+            <line x1="122" y1="250" x2="122" y2="270" stroke="#A9DFC1" stroke-width="2" />
+
+            <!-- Book 2: Soft lime-gold -->
+            <rect x="114" y="212" width="186" height="30" rx="5" fill="#62B784" />
+            <rect x="122" y="217" width="168" height="20" rx="3" fill="#F7FBF8" />
+            <rect x="114" y="212" width="38" height="30" rx="5" fill="#469D6B" />
+            <circle cx="133" cy="227" r="4" fill="#DCF3E6" />
+
+            <!-- Book 3: Calm emerald -->
+            <rect x="100" y="176" width="184" height="36" rx="5" fill="#28996B" />
+            <rect x="108" y="182" width="168" height="24" rx="3" fill="#FFFFFF" />
+            <rect x="100" y="176" width="40" height="36" rx="5" fill="#1D7B55" />
+            <line x1="112" y1="184" x2="112" y2="204" stroke="#C5EEDB" stroke-width="2" />
+            <line x1="126" y1="184" x2="126" y2="204" stroke="#C5EEDB" stroke-width="2" />
+
+            <!-- Book 4: Deep forest charcoal-green -->
+            <rect x="124" y="144" width="166" height="32" rx="5" fill="#1B3D2B" />
+            <rect x="132" y="149" width="148" height="22" rx="3" fill="#EFF7F2" />
+            <rect x="124" y="144" width="36" height="32" rx="5" fill="#132D1F" />
+            <!-- Bookmark ribbon -->
+            <path d="M250 144 H262 V186 L256 180 L250 186 Z" fill="#E6B97A" />
+
+            <!-- Book 5: Soft sage -->
+            <rect x="134" y="114" width="148" height="30" rx="4" fill="#82CAA4" />
+            <rect x="142" y="119" width="132" height="20" rx="2" fill="#FFFFFF" />
+            <rect x="134" y="114" width="30" height="30" rx="4" fill="#5CB587" />
+
+            <!-- Book 6: Pale mint -->
+            <rect x="144" y="92" width="128" height="22" rx="4" fill="#3AA578" />
+            <rect x="150" y="96" width="114" height="14" rx="2" fill="#F2FAF5" />
+
+            <!-- Top book: Emerald crest -->
+            <rect x="128" y="66" width="140" height="26" rx="4" fill="#1E7F53" />
+            <rect x="136" y="70" width="122" height="18" rx="2" fill="#FFFFFF" />
+            <rect x="128" y="66" width="28" height="26" rx="4" fill="#166843" />
+
+            <!-- Potted plant on right -->
+            <path d="M316 254 H348 L342 282 H322 Z" fill="#529471" />
+            <rect x="312" y="248" width="40" height="8" rx="3" fill="#3B7A59" />
+            <path d="M332 248 C332 230 318 220 310 218 C312 232 322 242 332 248Z" fill="#28996B" />
+            <path d="M332 248 C332 224 338 206 348 200 C350 220 342 236 332 248Z" fill="#1E7F53" />
+            <path d="M332 248 C342 235 358 228 364 230 C356 242 344 247 332 248Z" fill="#62B784" />
+
+            <!-- Fountain pen resting on left -->
+            <rect x="88" y="274" width="66" height="9" rx="4" transform="rotate(-10 88 274)" fill="#1B3D2B" />
+            <polygon points="154,264 166,266 155,272" fill="#82CAA4" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  </main>
+</template>
