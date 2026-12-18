@@ -224,6 +224,8 @@ class TestAccessFormatsAndPapers(unittest.TestCase):
         self.client.delete(f"/api/v1/papers/formats/{fmt_pdf['formatId']}", headers=headers)
 
     def test_04_verify_paper_data_types_marks_and_exports_all_10_subjects(self):
+        admin_token = self._login("admin@gmail.com", "admin@123").json()["token"]
+        headers = {"Authorization": f"Bearer {admin_token}"}
         subject_targets = [
             ("Tamil", 90),
             ("English", 90),
@@ -237,7 +239,7 @@ class TestAccessFormatsAndPapers(unittest.TestCase):
             ("Automobile Technology", 70),
         ]
         for subject, marks in subject_targets:
-            res = self.client.post("/api/v1/papers/generate", json={
+            res = self.client.post("/api/v1/papers/generate", headers=headers, json={
                 "subject": subject,
                 "totalMarks": marks,
                 "durationMinutes": 180,
@@ -289,7 +291,7 @@ class TestAccessFormatsAndPapers(unittest.TestCase):
         self.assertEqual(denied_q.status_code, 403)
 
         # Tamil remedial drill returns Tamil content, not Mathematics
-        rem = self.client.post("/api/v1/remedial/generate-drill", json={
+        rem = self.client.post("/api/v1/remedial/generate-drill", headers={"Authorization": f"Bearer {tamil_token}"}, json={
             "subject": "Tamil",
             "conceptTarget": "புணர்ச்சி விதிகள்",
         })

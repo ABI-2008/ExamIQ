@@ -11,15 +11,34 @@ import {
 } from '../state.js';
 import { cloneTemplate, downloadFile, downloadWordDocument, fillSelect, qs, setText, setVisible } from '../utils/dom.js';
 
-function sanitizeQuestionText(str) {
+function isBaminiGarbled(str) {
+  if (!str) return false;
+  const s = String(str).trim();
+  if (!s) return false;
+  // Proper Unicode Tamil is never Bamini garbage
+  const tamilUnicode = (s.match(/[\u0b80-\u0bff]/g) || []).length;
+  if (tamilUnicode >= 2) return false;
+  return /[ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿŸ¨ª®£¥¦§©º»¾¿´•‰‹›]|[A-Za-z][÷µ°]|[÷µ][A-Za-z]/.test(s);
+}
+
+function sanitizeQuestionText(str, stripBaminiTokens = false) {
   if (!str) return '';
-  return String(str)
+  let out = String(str)
+    .replace(/\s*[-–—]*\s*\bo\s+O\s+o\b\s*[-–—]*\s*/g, ' ')
+    .replace(/\bAÀ[-–—]?»[-–—]?x[-–—]?\s*/g, '')
     .replace(/\b\d+\s*[xX*×]\s*\d+\s*[-=–—]\s*\d+\b/g, '')
-    .replace(/\b\d+\s*[xX*×]\s*\d+\b/g, '')
     .replace(/\s*[-=–—]\s*\d+\s*$/g, '')
     .replace(/Note\s*:.*?(?=(\n|$))/gi, '')
     .replace(/Answer\s+(all|any\s+\w+)\s+questions\b.*?(?=(\n|$))/gi, '')
-    .replace(/Question\s+No\.?\s*\d+\s+is\s+compulsory\.?/gi, '')
+    .replace(/Question\s+No\.?\s*\d+\s+is\s+compulsory\.?/gi, '');
+  if (stripBaminiTokens) {
+    out = out
+      .split(/\s+/)
+      .filter((tok) => tok && !isBaminiGarbled(tok))
+      .join(' ');
+  }
+  return out
+    .replace(/^[:\s\-–]+/, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -252,23 +271,24 @@ export function renderPaperGeneratorView() {
 
           // Language Visibility with sanitization
           setVisible(qEl, '[data-el="q-en"]', activeLang !== 'ta');
-          setText(qEl, '[data-el="q-en"]', sanitizeQuestionText(q.textEn || q.text_en));
+          setText(qEl, '[data-el="q-en"]', sanitizeQuestionText(q.textEn || q.text_en, true));
           setVisible(qEl, '[data-el="q-ta"]', activeLang !== 'en');
-          setText(qEl, '[data-el="q-ta"]', sanitizeQuestionText(q.textTa || q.text_ta));
+          setText(qEl, '[data-el="q-ta"]', sanitizeQuestionText(q.textTa || q.text_ta, false));
 
-          // Options
+          // Options (only for 1-mark MCQs; filter out legacy Bamini garbage and sub-part labels like (i))
           const optsEl = qs(qEl, '[data-el="q-options"]');
-          setVisible(qEl, '[data-el="q-options"]', Boolean(q.options && q.options.length));
-          if (q.options) {
-            q.options.forEach((opt, i) => {
-              const cleanOpt = sanitizeQuestionText(opt);
-              if (cleanOpt) {
-                const oEl = cloneTemplate('tpl-pg-mcq-opt');
-                setText(oEl, '[data-el="opt-text"]', `(${String.fromCharCode(97 + i)}) ${cleanOpt}`);
-                optsEl.appendChild(oEl);
-              }
-            });
-          }
+          const isMcq = Number(q.marks) === 1 || String(q.type || q.question_type || '').toUpperCase() === 'MCQ';
+          const cleanOptions = isMcq
+            ? (q.options || [])
+                .map((opt) => sanitizeQuestionText(opt, false))
+                .filter((cleanOpt) => cleanOpt && !isBaminiGarbled(cleanOpt) && !/^\([ivxIVX]+\)$/.test(cleanOpt))
+            : [];
+          setVisible(qEl, '[data-el="q-options"]', cleanOptions.length > 0);
+          cleanOptions.forEach((cleanOpt, i) => {
+            const oEl = cloneTemplate('tpl-pg-mcq-opt');
+            oEl.textContent = `(${String.fromCharCode(97 + i)}) ${cleanOpt}`;
+            optsEl.appendChild(oEl);
+          });
 
           // Marks and Badges
           const compTag = q.isCompulsory ? ' [Compulsory]' : '';
@@ -328,7 +348,7 @@ export function renderPaperGeneratorView() {
           const scheme = q.markingScheme || q.marking_scheme || [];
           const schemeText = scheme.length > 0
             ? scheme.map((s) => `${s.step} [${s.marks}M]`).join(' | ')
-            : (q.answer || 'Stepwise solution key verified');
+            : (q.answer || 'Answer pending verification');
           setText(rowEl, '[data-el="q-detail"]', `${q.chapter || q.type}: ${schemeText}`);
           setText(rowEl, '[data-el="q-marks"]', `${q.marks} M`);
           rowsWrap.appendChild(rowEl);
@@ -502,11 +522,44 @@ export function bindPaperGeneratorEvents() {
           body += `<p class="meta">${q.options.map((o, i) => `(${String.fromCharCode(97 + i)}) ${escapeHtml(o)}`).join(' &nbsp;&nbsp; ')}</p>`;
         }
         if (includeAnswers) {
-          body += `<p style="color:#0f766e;"><strong>Answer:</strong> ${escapeHtml(q.answer || 'Verified')}</p>`;
+          body += `<p style="color:#0f766e;"><strong>Answer:</strong> ${escapeHtml(q.answer || 'Pending verification')}</p>`;
+          const scheme = q.markingScheme || q.marking_scheme || [];
+          if (scheme.length) {
+            body += `<ul>${scheme.map((step) => {
+              const text = typeof step === 'string'
+                ? step
+                : `${step.step || ''}${step.marks !== undefined ? ` [${step.marks}M]` : ''}`;
+              return `<li>${escapeHtml(text)}</li>`;
+            }).join('')}</ul>`;
+          }
         }
       });
     });
     return body;
+  };
+
+  const printPaperDocument = (paper, includeAnswers) => {
+    const printFrame = document.createElement('iframe');
+    printFrame.title = includeAnswers ? 'Answer key print view' : 'Question paper print view';
+    printFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    printFrame.srcdoc = `<!doctype html>
+      <html><head><meta charset="utf-8"><title>${escapeHtml(paper.title || 'Examination')}</title>
+      <style>
+        @page { size: A4; margin: 18mm; }
+        body { font-family: "Noto Sans Tamil", "Nirmala UI", Arial, sans-serif; font-size: 10.5pt; color: #1e293b; }
+        h1 { font-size: 16pt; color: #0f172a; margin-bottom: 4pt; }
+        h2 { font-size: 13pt; color: #1e293b; margin-top: 12pt; margin-bottom: 4pt; }
+        p, div, li { line-height: 1.45; }
+        .header-box { text-align: center; border-bottom: 2pt solid #0f172a; padding-bottom: 8pt; margin-bottom: 12pt; }
+        .meta { font-size: 9pt; color: #475569; }
+      </style></head><body>${buildPaperWordHtml(paper, includeAnswers)}</body></html>`;
+    const cleanup = () => printFrame.remove();
+    printFrame.contentWindow.addEventListener('afterprint', cleanup, { once: true });
+    printFrame.addEventListener('load', () => {
+      printFrame.contentWindow.focus();
+      printFrame.contentWindow.print();
+    }, { once: true });
+    document.body.appendChild(printFrame);
   };
 
   const handlePaperExport = async (format, includeAnswers) => {
@@ -524,8 +577,8 @@ export function bindPaperGeneratorEvents() {
       }
     }
     if (format === 'pdf') {
-      showToast('Opening print-to-PDF dialog for your question paper...', 'info');
-      window.print();
+      showToast(`Opening print-to-PDF dialog for your ${includeAnswers ? 'answer key' : 'question paper'}...`, 'info');
+      printPaperDocument(paper, includeAnswers);
     } else {
       downloadWordDocument(`${paper.paperId}_Paper.doc`, paper.title, buildPaperWordHtml(paper, includeAnswers));
       showToast('Downloaded Question Paper as Word (.doc)!', 'success');
@@ -585,15 +638,25 @@ export function bindPaperGeneratorEvents() {
           for (const sec of paper.sections) {
             const targetQ = sec.questions.find((q) => q.no === qNo);
             if (targetQ) {
+              if (rep.id) targetQ.id = rep.id;
+              if (rep.no !== undefined) targetQ.no = rep.no;
+              if (rep.number !== undefined) targetQ.number = rep.number;
               targetQ.textEn = rep.textEn || rep.text_en;
               targetQ.textTa = rep.textTa || rep.text_ta;
               targetQ.options = Array.isArray(rep.options) ? rep.options : [];
               if (rep.marks !== undefined) targetQ.marks = rep.marks;
               if (rep.type) targetQ.type = rep.type;
+              if (rep.question_type) targetQ.question_type = rep.question_type;
               if (rep.answer) targetQ.answer = rep.answer;
               if (rep.chapter) targetQ.chapter = rep.chapter;
+              if (rep.topic) targetQ.topic = rep.topic;
+              if (rep.difficulty) targetQ.difficulty = rep.difficulty;
               if (rep.source) targetQ.source = rep.source;
               if (rep.markingScheme) targetQ.markingScheme = rep.markingScheme;
+              if (rep.marking_scheme) targetQ.marking_scheme = rep.marking_scheme;
+              if (rep.isCompulsory !== undefined) targetQ.isCompulsory = rep.isCompulsory;
+              if (rep.isEitherOr !== undefined) targetQ.isEitherOr = rep.isEitherOr;
+              if (rep.preview !== undefined) targetQ.preview = rep.preview;
               targetQ._swapped = true;
               break;
             }
@@ -603,13 +666,21 @@ export function bindPaperGeneratorEvents() {
       } catch (err) {
         const pool = getSubjectQuestions(appState.paperConfig.subject || 'Physics');
         const sameMarks = pool.filter((q) => !targetQRef || q.marks === targetQRef.marks);
-        const altPool = sameMarks.length ? sameMarks : pool;
-        const alt = altPool[(qNo + Date.now()) % altPool.length] || altPool[0];
+        const altPool = (sameMarks.length ? sameMarks : pool).filter(
+          (q) => String(q.id || '') !== String(targetQRef?.id || '')
+        );
+        const selectionPool = altPool.length ? altPool : (sameMarks.length ? sameMarks : pool);
+        const alt = selectionPool[(qNo + Date.now()) % selectionPool.length] || selectionPool[0];
         if (targetQRef && alt) {
+          targetQRef.id = alt.id || targetQRef.id;
           targetQRef.textEn = alt.questionEn;
           targetQRef.textTa = alt.questionTa;
           if (alt.options) targetQRef.options = alt.options;
           if (alt.answerKey) targetQRef.answer = alt.answerKey;
+          if (alt.rubric) targetQRef.markingScheme = alt.rubric;
+          if (alt.chapterTitle) targetQRef.chapter = alt.chapterTitle;
+          if (alt.difficulty) targetQRef.difficulty = alt.difficulty;
+          targetQRef._swapped = true;
         }
         showToast(`Replaced Q.${qNo} with ${appState.paperConfig.subject} variant`, 'info');
       } finally {

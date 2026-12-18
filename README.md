@@ -220,12 +220,12 @@ LLM_TIMEOUT=30
 ### 2. Install Dependencies
 
 ```bash
-# Frontend dependencies
-pip install -r requirements.txt
-
-# Backend dependencies (FastAPI, Groq, PyMuPDF, ReportLab, python-docx)
-pip install -r requirements-backend.txt
+# Windows PowerShell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-backend.txt
 ```
+
+The launcher uses `.venv` automatically when it exists, even if `python` on your PATH points to a different environment.
 
 ### 3. Ingest Question Paper Dataset (Runs Once)
 

@@ -1,0 +1,300 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "ExamIQ Install Dependencies",
+			"type": "shell",
+			"command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+			"args": [
+				"-m",
+				"pip",
+				"install",
+				"-r",
+				"requirements.txt",
+				"-r",
+				"requirements-backend.txt"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Tests",
+			"type": "shell",
+			"command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+			"args": [
+				"-m",
+				"pytest",
+				"-q",
+				"tests"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		},
+		{
+			"label": "ExamIQ Run All",
+			"type": "shell",
+			"command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+			"args": [
+				"run_all.py"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Python Compile Check",
+			"type": "shell",
+			"command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+			"args": [
+				"-m",
+				"compileall",
+				"-q",
+				"app.py",
+				"backend",
+				"tests",
+				"scripts",
+				"run_all.py",
+				"run_backend.py",
+				"test_endpoints.py"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Full Test Suite",
+			"type": "shell",
+			"command": "D:\\ExamIQ\\.venv\\Scripts\\python.exe",
+			"args": [
+				"-m",
+				"pytest",
+				"-q",
+				"tests"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		},
+		{
+			"label": "ExamIQ Restore Local Venv",
+			"type": "shell",
+			"command": "D:\\ExamIQ\\.venv\\Scripts\\python.exe",
+			"args": [
+				"-m",
+				"pip",
+				"install",
+				"-r",
+				"requirements.txt",
+				"-r",
+				"requirements-backend.txt"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Full Test Suite Retry",
+			"type": "shell",
+			"command": "D:\\ExamIQ\\.venv\\Scripts\\python.exe",
+			"args": [
+				"-m",
+				"pytest",
+				"-q",
+				"tests"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		},
+		{
+			"label": "ExamIQ Full Suite After Fixes",
+			"type": "shell",
+			"command": "D:\\ExamIQ\\.venv\\Scripts\\python.exe",
+			"args": [
+				"-m",
+				"pytest",
+				"-q",
+				"tests"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		},
+		{
+			"label": "ExamIQ Final Test Suite",
+			"type": "shell",
+			"command": "D:\\ExamIQ\\.venv\\Scripts\\python.exe",
+			"args": [
+				"-m",
+				"pytest",
+				"-q",
+				"tests"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		},
+		{
+			"label": "ExamIQ Launch Full Stack",
+			"type": "shell",
+			"command": "D:\\ExamIQ\\.venv\\Scripts\\python.exe",
+			"args": [
+				"run_all.py"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Verify Frontend",
+			"type": "shell",
+			"command": "curl.exe",
+			"args": [
+				"-s",
+				"-o",
+				"NUL",
+				"-w",
+				"%{http_code}",
+				"http://127.0.0.1:3000/"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Verify Backend",
+			"type": "shell",
+			"command": "curl.exe",
+			"args": [
+				"-s",
+				"-o",
+				"NUL",
+				"-w",
+				"%{http_code}",
+				"http://127.0.0.1:8000/health"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Git Status Final",
+			"type": "shell",
+			"command": "git",
+			"args": [
+				"status",
+				"--short"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Final Diff Summary",
+			"type": "shell",
+			"command": "git",
+			"args": [
+				"--no-pager",
+				"diff",
+				"--stat"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Check Frontend",
+			"type": "shell",
+			"command": "curl.exe",
+			"args": [
+				"-I",
+				"http://127.0.0.1:3000/"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Compile Check Final",
+			"type": "shell",
+			"command": "D:\\ExamIQ\\.venv\\Scripts\\python.exe",
+			"args": [
+				"-m",
+				"compileall",
+				"-q",
+				"app.py",
+				"backend",
+				"tests",
+				"scripts",
+				"run_all.py",
+				"run_backend.py",
+				"test_endpoints.py"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Check Backend Health",
+			"type": "shell",
+			"command": "curl.exe",
+			"args": [
+				"-I",
+				"http://127.0.0.1:8000/health"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Check Backend GET",
+			"type": "shell",
+			"command": "curl.exe",
+			"args": [
+				"-s",
+				"http://127.0.0.1:8000/health"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Keep Running",
+			"type": "shell",
+			"command": "D:\\ExamIQ\\.venv\\Scripts\\python.exe",
+			"args": [
+				"run_all.py"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Probe Backend Now",
+			"type": "shell",
+			"command": "curl.exe",
+			"args": [
+				"-sS",
+				"http://127.0.0.1:8000/health"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "ExamIQ Probe UI HTTP",
+			"type": "shell",
+			"command": "curl.exe",
+			"args": [
+				"-sS",
+				"-I",
+				"http://127.0.0.1:3000/"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		}
+	]
+}

@@ -362,13 +362,14 @@ def extract_questions_from_pdf(pdf_path: pathlib.Path, year: str, subject: str) 
         ta_raw_lines: List[str] = []
 
         for line in filtered_lines:
-            opt_en_match = re.match(r"^\(([a-d])\)\s*(.*)", line, re.IGNORECASE)
-            opt_ta_match = re.match(r"^\(([A-D])\)\s*(.*)", line)
+            if re.match(r"^[-–—]*\s*o\s+O\s+o\s*[-–—]*$", line):
+                continue
+            opt_match = re.match(r"^\(([a-dA-D])\)\s*(.*)", line) if q_type == "MCQ" else None
 
-            if opt_en_match and any(c.isascii() and c.isalpha() for c in line):
-                options_en.append(line)
-            elif opt_ta_match and any(c in line for c in "ªÌ©ØÖ®÷ø£`_§•‰²³¸¹¾¿ÄÅÊËÐÑq"):
+            if opt_match and is_legacy_tamil_line(line):
                 options_ta.append(line)
+            elif opt_match and any(c.isascii() and c.isalpha() for c in opt_match.group(2)):
+                options_en.append(line)
             elif is_legacy_tamil_line(line):
                 ta_raw_lines.append(line)
             elif is_english_line(line) or any(m in line for m in ["=", "+", "-", "x", "y", "z", "sin", "cos", "tan", "matrix"]):

@@ -6,6 +6,7 @@ Noto Sans Tamil Unicode typography conforming to TN State Board formatting.
 
 import io
 import pathlib
+import re
 from typing import Any, Dict
 from xml.sax.saxutils import escape as xml_escape
 
@@ -20,7 +21,7 @@ import docx
 from docx.shared import Inches, Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 
-from backend.services.paper_generator import clean_question_text
+from backend.services.paper_generator import clean_english_question_text, clean_question_text
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / "data"
 FONT_PATH = DATA_DIR / "NotoSansTamil-Regular.ttf"
@@ -29,25 +30,30 @@ _FONT_REGISTERED = False
 
 
 def _register_tamil_font():
-    """Registers Noto Sans Tamil font with ReportLab if available."""
+    """Registers the required Noto Sans Tamil font with ReportLab."""
     global _FONT_REGISTERED
     if _FONT_REGISTERED:
         return
 
-    if FONT_PATH.exists():
-        try:
-            pdfmetrics.registerFont(TTFont("NotoSansTamil", str(FONT_PATH)))
-            _FONT_REGISTERED = True
-        except Exception as e:
-            pass
+    if not FONT_PATH.is_file():
+        raise FileNotFoundError(f"Required Tamil PDF font is missing: {FONT_PATH}")
+    pdfmetrics.registerFont(TTFont("NotoSansTamil", str(FONT_PATH)))
+    _FONT_REGISTERED = True
 
 
 def _pdf_safe(text: Any) -> str:
-    """Escapes XML special characters for ReportLab Paragraph and preserves newlines."""
+    """Escapes Paragraph markup and uses the Tamil font only for Tamil text."""
     if text is None:
         return ""
     cleaned = _strip_xml_ctrl(str(text))
-    return xml_escape(cleaned).replace("\n", "<br/>")
+    escaped = xml_escape(cleaned)
+    if _FONT_REGISTERED:
+        escaped = re.sub(
+            r"([\u0b80-\u0bff]+)",
+            r'<font name="NotoSansTamil">\1</font>',
+            escaped,
+        )
+    return escaped.replace("\n", "<br/>")
 
 
 def _strip_xml_ctrl(text: Any) -> str:
@@ -73,7 +79,7 @@ def export_paper_to_pdf(paper: Dict[str, Any], include_answers: bool = False) ->
     Returns bytes of the compiled PDF.
     """
     _register_tamil_font()
-    font_name = "NotoSansTamil" if _FONT_REGISTERED else "Helvetica"
+    font_name = "Helvetica"
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -217,7 +223,7 @@ def export_paper_to_pdf(paper: Dict[str, Any], include_answers: bool = False) ->
                 marks = 1
             comp_tag = " (Compulsory)" if q.get("isCompulsory") else ""
             either_tag = " (Either/Or)" if q.get("isEitherOr") else ""
-            clean_en = clean_question_text(q.get("textEn", "") or "")
+            clean_en = clean_english_question_text(q.get("textEn", "") or "")
             clean_ta = clean_question_text(q.get("textTa", "") or "")
             primary_text = clean_ta if (paper_lang == "ta" and clean_ta) else clean_en
             show_ta_sub = (paper_lang == "bilingual") and bool(clean_ta)
@@ -243,8 +249,12 @@ def export_paper_to_pdf(paper: Dict[str, Any], include_answers: bool = False) ->
             if show_ta_sub:
                 story.append(Paragraph(_pdf_safe(clean_ta), q_ta_style))
 
-            # Options for MCQ (2-column balanced table)
-            opts = [clean_question_text(o) for o in (q.get("options") or []) if clean_question_text(o)]
+            # Options for MCQ only (2-column balanced table)
+            opts = (
+                [clean_question_text(o) for o in (q.get("options") or []) if clean_question_text(o)]
+                if marks == 1
+                else []
+            )
             if opts:
                 table_data = []
                 for i in range(0, len(opts), 2):
@@ -265,7 +275,8 @@ def export_paper_to_pdf(paper: Dict[str, Any], include_answers: bool = False) ->
 
             # Answer & Rubric if include_answers
             if include_answers:
-                ans_str = f"<b>Answer:</b> {_pdf_safe(q.get('answer', 'Verified'))}"
+                answer = str(q.get("answer") or "").strip() or "Pending verification"
+                ans_str = f"<b>Answer:</b> {_pdf_safe(answer)}"
                 story.append(Paragraph(ans_str, ans_style))
                 scheme = q.get("markingScheme") or q.get("marking_scheme") or []
                 if scheme:
@@ -359,7 +370,7 @@ def export_paper_to_docx(paper: Dict[str, Any], include_answers: bool = False) -
                 marks = 1
             comp_tag = " (Compulsory)" if q.get("isCompulsory") else ""
             either_tag = " (Either/Or)" if q.get("isEitherOr") else ""
-            clean_en = _docx_safe(clean_question_text(q.get("textEn", "") or ""))
+            clean_en = _docx_safe(clean_english_question_text(q.get("textEn", "") or ""))
             clean_ta = _docx_safe(clean_question_text(q.get("textTa", "") or ""))
             primary_text = clean_ta if (paper_lang == "ta" and clean_ta) else clean_en
             show_ta_sub = (paper_lang == "bilingual") and bool(clean_ta)
@@ -399,7 +410,11 @@ def export_paper_to_docx(paper: Dict[str, Any], include_answers: bool = False) -
                 r_ta.font.size = Pt(9.5)
                 r_ta.font.color.rgb = RGBColor(30, 41, 59)
 
-            opts = [_docx_safe(clean_question_text(o)) for o in (q.get("options") or []) if clean_question_text(o)]
+            opts = (
+                [_docx_safe(clean_question_text(o)) for o in (q.get("options") or []) if clean_question_text(o)]
+                if marks == 1
+                else []
+            )
             if opts:
                 opts_table = doc.add_table(rows=(len(opts) + 1) // 2, cols=2)
                 opts_table.autofit = False
@@ -418,7 +433,8 @@ def export_paper_to_docx(paper: Dict[str, Any], include_answers: bool = False) -
                 p_ans = doc.add_paragraph()
                 p_ans.paragraph_format.left_indent = Inches(0.3)
                 p_ans.paragraph_format.space_after = Pt(4)
-                r_a = p_ans.add_run(_docx_safe(f"Answer: {q.get('answer', 'Verified')}\n"))
+                answer = str(q.get("answer") or "").strip() or "Pending verification"
+                r_a = p_ans.add_run(_docx_safe(f"Answer: {answer}\n"))
                 r_a.bold = True
                 r_a.font.size = Pt(9)
                 r_a.font.color.rgb = RGBColor(4, 120, 87)

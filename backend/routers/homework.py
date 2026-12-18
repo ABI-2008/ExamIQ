@@ -20,7 +20,7 @@ async def create_homework(payload: HomeworkCreateRequest, authorization: Optiona
     caller = require_caller(authorization)
     hw_id = f"HW-2026-{uuid.uuid4().hex[:6].upper()}"
     cls_obj = next((c for c in db.school_data.get("classes", []) if c["id"] == payload.classId), None)
-    default_count = cls_obj["studentCount"] if cls_obj else 46
+    default_count = cls_obj["studentsCount"] if cls_obj else 46
     assigned_count = len(payload.targetedStudentIds) if payload.targetedStudentIds else default_count
 
     assignment = {

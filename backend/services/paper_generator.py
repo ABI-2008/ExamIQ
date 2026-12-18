@@ -27,6 +27,68 @@ logger = logging.getLogger("examiq.paper_generator")
 
 BAMINI_CHARS = set("ªÌ©ØÖ®÷ø£§•‰²³¸¹¾¿ÄÅÊËÐÑâáêëìíîï¯õ›¨ÁßÔöµ")
 
+_BAMINI_UNAMBIGUOUS_RE = re.compile(
+    r"[ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿŸ"
+    r"¨ª®£¥¦§©º»¾¿´•‰‹›]"
+)
+_BAMINI_CONTEXT_RE = re.compile(
+    r"[A-Za-z][÷µ°]|[÷µ][A-Za-z]"
+)
+_NUMBER_UNIT_RE = re.compile(
+    r"(\d+(?:\.\d+)?\s*(?:minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|years?|cm|mm|km|kg|mg|gm|g|m|s|K|J|V|A|W|Hz|Pa|mol|eV|nm|pm|%))",
+    flags=re.IGNORECASE,
+)
+
+
+def _is_bamini_garbled(text: Any) -> bool:
+    """Detect legacy Bamini/Vanavil-encoded Tamil text masquerading as ASCII/Latin-1."""
+    if not text:
+        return False
+    s = str(text).strip()
+    if not s:
+        return False
+    # Proper Unicode Tamil is never Bamini garbage
+    tamil_unicode = sum(1 for c in s if "\u0b80" <= c <= "\u0bff")
+    if tamil_unicode >= 2:
+        return False
+    if _BAMINI_UNAMBIGUOUS_RE.search(s):
+        return True
+    if _BAMINI_CONTEXT_RE.search(s):
+        return True
+    return False
+
+
+def _is_usable_english_stem(text: Any) -> bool:
+    """Reject degenerate MCQ stems made only of repeated option tokens (e.g. 'sp sp2 sp3 sp3d sp')."""
+    if not text:
+        return False
+    s = str(text).strip()
+    if len(s) < 18 or _is_bamini_garbled(s):
+        return False
+    # Must contain at least one word of 3+ letters (skip pure symbol/formula fragments)
+    words = re.findall(r"[A-Za-z]{3,}", s)
+    if len(words) < 3:
+        return False
+    return True
+
+
+def _extract_tail_options(tail: str) -> List[str]:
+    """Try to split an unlabelled option tail (e.g. '35 minutes 20 minutes 75 minutes 30 minutes') into 4 clean options."""
+    cleaned = (tail or "").strip()
+    if not cleaned:
+        return []
+    # Pattern 1: 4 repeated <number> <unit> entries (e.g. '35 minutes 20 minutes 75 minutes 30 minutes')
+    num_units = [m.group(1).strip() for m in _NUMBER_UNIT_RE.finditer(cleaned)]
+    if len(num_units) == 4:
+        reconstructed = " ".join(num_units).lower()
+        if re.sub(r"\s+", " ", cleaned.lower()) == re.sub(r"\s+", " ", reconstructed):
+            return num_units
+    # Pattern 2: exactly 4 single-token options (e.g. '4-nitrophenol 2-nitrophenol 3-nitrophenol 4-chlorophenol')
+    tokens = cleaned.split()
+    if len(tokens) == 4 and all(not _is_bamini_garbled(tok) for tok in tokens):
+        return tokens
+    return []
+
 
 def clean_question_text(text: str) -> str:
     """
@@ -50,18 +112,24 @@ def clean_question_text(text: str) -> str:
     t = re.sub(r"Question\s+No\.?\s*\d+\s+is\s+compulsory\.?", "", t, flags=re.IGNORECASE)
     t = re.sub(r"Choose\s+the\s+most\s+appropriate\s+answer.*?(?=(\n|$))", "", t, flags=re.IGNORECASE)
 
+    # Remove leaked end-of-paper markers like '- o O o -', '-oOo-', 'o O o'
+    t = re.sub(r"\s*[-–—]*\s*\bo\s+O\s+o\b\s*[-–—]*\s*", " ", t)
+    t = re.sub(r"\s*[-–—]+\s*oOo\s*[-–—]+\s*", " ", t, flags=re.IGNORECASE)
+
+    # Remove Bamini 'OR' marker tokens like 'AÀ»x', 'AÀ-»-x-'
+    t = re.sub(r"\bAÀ[-–—]?»[-–—]?x[-–—]?\s*", "", t)
+
     # Remove marks arithmetic formulas: 10x3=30, 1x10 -10, 1x10=10, 5x5=25, 7x2=14, 6x2=12, 10x1=10, 7x3=21, 7x5=35
     t = re.sub(r"\b\d+\s*[xX*×]\s*\d+\s*[-=–—]\s*\d+\b", "", t)
-    t = re.sub(r"\b\d+\s*[xX*×]\s*\d+\b", "", t)
     # Remove stray trailing marks like -10, =10, [10], (10) at end of string
     t = re.sub(r"\s*[-=–—]\s*\d+\s*$", "", t)
     # Remove stray trailing [X Marks] or [X M]
     t = re.sub(r"\s*\[\s*\d+\s*(Marks?|M)\s*\]\s*$", "", t, flags=re.IGNORECASE)
 
     # If starts with Bamini/legacy Tamil colon English e.g. 'PnUS ... : Income and Expenditure...'
-    m = re.match(r"^(?:[^\u0b80-\u0bff]*[ªÌ©ØÖ®÷ø£`§•‰²³¸¹¾¿ÄÅÊËÐÑâáêëìíîï¯õ›¨ÁßÔöµ]+[^\u0b80-\u0bff]*)\s*:\s*([A-Z].*)", t)
+    m = re.match(r"^(?:[^\u0b80-\u0bff]*[ªÌ©ØÖ®÷ø£`§•‰²³¸¹¾¿ÄÅÊËÐÑâáêëìíîï¯õ›¨ÁßÔöµÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿŸ»]+[^\u0b80-\u0bff]*)\s*:\s*([A-Z].*)", t)
     if m:
-        candidate = m.group(2).strip()
+        candidate = m.group(1).strip()
         if len(candidate) > 10 and any(c.isascii() and c.isalpha() for c in candidate):
             t = candidate
 
@@ -69,7 +137,7 @@ def clean_question_text(text: str) -> str:
     parts = t.split()
     first_clean = 0
     for i, w in enumerate(parts):
-        if any(c in BAMINI_CHARS for c in w):
+        if _is_bamini_garbled(w) or any(c in BAMINI_CHARS for c in w):
             first_clean = i + 1
         elif first_clean > 0 and len(w) <= 2 and not w.isalpha():
             first_clean = i + 1
@@ -86,6 +154,20 @@ def clean_question_text(text: str) -> str:
     return t
 
 
+def clean_english_question_text(text: Any) -> str:
+    """Clean English question text and strip any embedded legacy Bamini tokens anywhere in the string."""
+    t = clean_question_text(text or "")
+    if not t:
+        return ""
+    tokens = t.split()
+    cleaned_tokens = [tok for tok in tokens if not _is_bamini_garbled(tok)]
+    if cleaned_tokens and any(c.isascii() and c.isalpha() for c in " ".join(cleaned_tokens)):
+        t = " ".join(cleaned_tokens)
+    t = re.sub(r"\s{2,}", " ", t).strip()
+    t = re.sub(r"^[:\s\-\–]+", "", t)
+    return t
+
+
 def clean_option_text(opt: Any) -> str:
     """Cleans an MCQ option without stripping single-letter option values like A, B, C, D."""
     if opt is None:
@@ -99,6 +181,53 @@ def clean_option_text(opt: Any) -> str:
     if len(s) <= 3 and s.isalnum():
         return s
     return clean_question_text(s) or s
+
+
+def normalize_mcq_content(text: Any, options: Any) -> Tuple[str, List[str]]:
+    """Separates unlabelled choices that leaked into MCQ text and strips Bamini-garbled options."""
+    clean_text = clean_question_text(text)
+    raw_clean_options = [
+        clean_option_text(option)
+        for option in (options if isinstance(options, list) else [])
+        if clean_option_text(option)
+    ]
+    clean_options = [opt for opt in raw_clean_options if not _is_bamini_garbled(opt)]
+    had_bamini_options = len(clean_options) < len(raw_clean_options)
+
+    question_end = max(clean_text.rfind("?"), clean_text.rfind("？"))
+    colon_end = clean_text.rfind(":")
+    split_pos = question_end if question_end >= 0 else colon_end
+
+    # If all extracted options were Bamini garbage, try recovering clean English options from the tail
+    if not clean_options and had_bamini_options and split_pos >= 15:
+        recovered = _extract_tail_options(clean_text[split_pos + 1:])
+        if recovered:
+            clean_options = recovered
+            clean_text = clean_text[:split_pos + 1].rstrip()
+    elif question_end >= 0 and clean_options and all(len(option.split()) == 1 for option in clean_options):
+        trailing_options = clean_text[question_end + 1:].split()
+        expected = [option.casefold() for option in clean_options]
+        if (
+            len(trailing_options) in (len(expected), len(expected) + 1)
+            and [option.casefold() for option in trailing_options[:len(expected)]] == expected
+        ):
+            clean_options.extend(trailing_options[len(expected):])
+            clean_text = clean_text[:question_end + 1].rstrip()
+
+    leaked_leading_option = re.match(
+        r"^(\S+)\s+(?=(?:which|what|who|whom|whose|where|when|why|how)\b)",
+        clean_text,
+        flags=re.IGNORECASE,
+    )
+    if (
+        leaked_leading_option
+        and leaked_leading_option.group(1).casefold()
+        in {option.casefold() for option in clean_options}
+    ):
+        clean_text = clean_text[leaked_leading_option.end(1):].lstrip()
+
+    return clean_text, clean_options
+
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / "data"
 QUESTIONS_FILE = DATA_DIR / "qp_questions.json"
@@ -496,9 +625,20 @@ def sample_questions_with_constraints(
         and (_question_text_key(q) == "" or _question_text_key(q) not in seen_texts)
     ]
     if marks == 1:
-        with_opts = [q for q in candidates if len([o for o in q.get("options", []) if clean_option_text(o)]) >= 2]
-        if len(with_opts) >= count:
-            candidates = with_opts
+        # Strongly prefer MCQs with a real English stem and clean non-Bamini options
+        stem_ok = [q for q in candidates if _is_usable_english_stem(q.get("question_en", ""))]
+        if len(stem_ok) >= count:
+            candidates = stem_ok
+        clean_opts_ok = []
+        for q in candidates:
+            _, norm_opts = normalize_mcq_content(q.get("question_en", ""), q.get("options", []))
+            if len(norm_opts) >= 2:
+                clean_opts_ok.append(q)
+        if len(clean_opts_ok) >= count:
+            candidates = clean_opts_ok
+        elif clean_opts_ok:
+            # Put clean ones ahead by preferring them in pool if strictly needed
+            pass
     if not candidates:
         return []
 
@@ -569,7 +709,8 @@ def rule_based_marking_scheme(q: Dict[str, Any]) -> List[Dict[str, Any]]:
     q_type = q.get("question_type", "")
     
     if marks == 1:
-        ans = q.get("answer") or "Correct Option / Identification"
+        raw_ans = q.get("answer") or ""
+        ans = raw_ans if (raw_ans and not _is_bamini_garbled(raw_ans)) else "Correct Option / Identification"
         return [{"step": f"Correct option and answer: {ans}", "marks": 1.0}]
     elif marks == 2:
         return [
@@ -741,9 +882,16 @@ def generate_paper_core(
             }
             all_marking_schemes.append(q_scheme)
 
-            clean_en = clean_question_text(q.get("question_en", ""))
+            clean_en = clean_english_question_text(q.get("question_en", ""))
             clean_ta = clean_question_text(q.get("question_ta", ""))
-            clean_opts = [clean_option_text(opt) for opt in q.get("options", []) if clean_option_text(opt)]
+            if q_type == "MCQ" and marks == 1:
+                clean_opts = [clean_option_text(opt) for opt in q.get("options", []) if clean_option_text(opt)]
+                clean_en, clean_opts = normalize_mcq_content(clean_en, clean_opts)
+            else:
+                clean_opts = []
+
+            raw_answer = q.get("answer") or ""
+            clean_answer = "" if _is_bamini_garbled(raw_answer) else raw_answer
 
             formatted_q = {
                 "id": q.get("id", f"Q-{q_no}"),
@@ -761,7 +909,7 @@ def generate_paper_core(
                 "topic": q.get("topic", "Subject Concepts"),
                 "difficulty": q.get("difficulty", "Medium"),
                 "source": source_tag,
-                "answer": q.get("answer") or "Standard step-wise solution",
+                "answer": clean_answer,
                 "markingScheme": rubric,
                 "marking_scheme": rubric,
                 "isCompulsory": is_comp,
@@ -981,6 +1129,8 @@ def swap_question_in_paper(
     if not target_q:
         return None
 
+    target_text_key = _question_text_key(target_q)
+
     # Load candidate pool
     all_questions = load_questions_dataset()
     existing_ids = {
@@ -1003,9 +1153,19 @@ def swap_question_in_paper(
         if q["marks"] == target_q["marks"]
         and q["id"] not in existing_ids
         and (_question_text_key(q) == "" or _question_text_key(q) not in existing_texts)
+        and _question_text_key(q) != target_text_key
         and (sub.lower() in q.get("subject", "").lower() or q.get("subject", "").lower() in sub.lower())
         and (not lock_enforced or q.get("chapter") not in excluded_set)
     ]
+
+    if target_q.get("marks") == 1:
+        clean_cands = [
+            q for q in candidates
+            if _is_usable_english_stem(q.get("question_en", ""))
+            and len(normalize_mcq_content(q.get("question_en", ""), q.get("options", []))[1]) >= 2
+        ]
+        if clean_cands:
+            candidates = clean_cands
 
     # Prefer same chapter
     same_chap = [c for c in candidates if c.get("chapter") == target_q.get("chapter")]
@@ -1015,23 +1175,39 @@ def swap_question_in_paper(
         return None
 
     rubric = rule_based_marking_scheme(replacement_candidate)
+    replacement_text = clean_english_question_text(replacement_candidate.get("question_en", ""))
+    if target_q.get("type") == "MCQ" and target_q.get("marks") == 1:
+        replacement_options = [
+            clean_option_text(opt)
+            for opt in replacement_candidate.get("options", [])
+            if clean_option_text(opt)
+        ]
+        replacement_text, replacement_options = normalize_mcq_content(
+            replacement_text, replacement_options
+        )
+    else:
+        replacement_options = []
+
+    raw_rep_ans = replacement_candidate.get("answer") or ""
+    clean_rep_ans = "" if _is_bamini_garbled(raw_rep_ans) else raw_rep_ans
+
     replacement = {
         "id": replacement_candidate["id"],
         "no": target_q["no"],
         "number": target_q["number"],
         "marks": target_q["marks"],
-        "textEn": clean_question_text(replacement_candidate.get("question_en", "")),
-        "text_en": clean_question_text(replacement_candidate.get("question_en", "")),
+        "textEn": replacement_text,
+        "text_en": replacement_text,
         "textTa": clean_question_text(replacement_candidate.get("question_ta", "")),
         "text_ta": clean_question_text(replacement_candidate.get("question_ta", "")),
         "type": target_q["type"],
         "question_type": target_q["question_type"],
-        "options": [clean_option_text(opt) for opt in replacement_candidate.get("options", []) if clean_option_text(opt)],
+        "options": replacement_options,
         "chapter": replacement_candidate.get("chapter", target_q["chapter"]),
         "topic": replacement_candidate.get("topic", target_q["topic"]),
         "difficulty": replacement_candidate.get("difficulty", "Medium"),
         "source": f"past-paper:{replacement_candidate.get('year', 2024)}",
-        "answer": replacement_candidate.get("answer") or "Standard step-wise solution",
+        "answer": clean_rep_ans,
         "markingScheme": rubric,
         "marking_scheme": rubric,
         "isCompulsory": target_q.get("isCompulsory", False),

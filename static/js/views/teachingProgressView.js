@@ -210,7 +210,8 @@ export function bindTeachingProgressEvents() {
       const safeChap = String(c.title || '').replace(/"/g, '""');
       (c.subtopics || []).forEach((s) => {
         const safeSub = String(s.title || '').replace(/"/g, '""');
-        rows.push([c.code || '', `"${safeChap}"`, s.id || '', `"${safeSub}"`, s.status || '', s.taughtDate || '']);
+        const safeDate = s.taughtDate ? `"=""${String(s.taughtDate).replace(/"/g, '""')}"""` : '';
+        rows.push([c.code || '', `"${safeChap}"`, s.id || '', `"${safeSub}"`, s.status || '', safeDate]);
       });
     });
     const csv = rows.map((r) => r.join(',')).join('\n');

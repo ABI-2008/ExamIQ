@@ -25,6 +25,8 @@ from backend.services.paper_generator import (
     generate_exam_paper,
     get_curriculum_progress,
     load_questions_dataset,
+    clean_question_text,
+    normalize_mcq_content,
     swap_question_in_paper,
 )
 from backend.services.qp_ingest import ingest_all, get_dataset_status
@@ -33,6 +35,14 @@ from backend.services.qp_ingest import ingest_all, get_dataset_status
 class TestPaperEngine(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
+        login = self.client.post("/api/v1/auth/login", json={
+            "schoolCode": "33240100201",
+            "userIdentity": "admin@gmail.com",
+            "password": "admin@123",
+            "role": "admin",
+        })
+        self.assertEqual(login.status_code, 200)
+        self.headers = {"Authorization": f"Bearer {login.json()['token']}"}
         # Global mock for Groq LLM client to ensure fast, deterministic offline tests
         self.patcher = patch(
             "backend.services.llm_client.llm_client.chat_json",
@@ -69,6 +79,72 @@ class TestPaperEngine(unittest.TestCase):
                     target_marks,
                     f"Sections marks sum ({sec_sum}) does not equal {target_marks}"
                 )
+
+    def test_mcq_choices_are_separated_from_extracted_question_text(self):
+        question, choices = normalize_mcq_content(
+            "Kr Which of the following is used as the source of gamma rays ? Xe Ar Rn Kr",
+            ["Xe", "Ar", "Rn"],
+        )
+        self.assertEqual(question, "Which of the following is used as the source of gamma rays ?")
+        self.assertEqual(choices, ["Xe", "Ar", "Rn", "Kr"])
+
+        question, choices = normalize_mcq_content(
+            "+2 Which oxidation state is most common ? +5 +4 +3 +2",
+            ["+5", "+4", "+3"],
+        )
+        self.assertEqual(question, "Which oxidation state is most common ?")
+        self.assertEqual(choices, ["+5", "+4", "+3", "+2"])
+
+    def test_math_question_cleaning_preserves_variables_and_matrix_dimensions(self):
+        matrix_question = "If A is a non-singular matrix of order 3x3, then |adj A| is equal to:"
+        complex_question = "The value of i + i^2 + i^3 + i^4 is:"
+
+        self.assertEqual(clean_question_text(matrix_question), matrix_question)
+        self.assertEqual(clean_question_text(complex_question), complex_question)
+
+    def test_answer_key_pdf_preserves_english_tamil_and_answer_text(self):
+        import pymupdf
+        from backend.services.paper_exporter import export_paper_to_pdf
+
+        paper = {
+            "title": "Chemistry Practice Paper",
+            "subject": "Chemistry",
+            "totalMarks": 1,
+            "durationMinutes": 45,
+            "language": "bilingual",
+            "sections": [{
+                "name": "Part I",
+                "nameTamil": "பகுதி I",
+                "totalMarks": 1,
+                "questions": [{
+                    "no": 1,
+                    "marks": 1,
+                    "textEn": "Which element emits gamma rays?",
+                    "textTa": "காமா கதிர்கள்",
+                    "options": ["Xe", "Ar", "Rn", "Kr"],
+                    "answer": "Xe",
+                    "markingScheme": [{"step": "Correct option is Xe", "marks": 1}],
+                }],
+            }],
+        }
+        pdf = export_paper_to_pdf(paper, include_answers=True)
+        text = pymupdf.open(stream=pdf, filetype="pdf")[0].get_text()
+
+        self.assertIn("Chemistry Practice Paper", text)
+        self.assertIn("Which element emits gamma rays?", text)
+        self.assertIn("Answer: Xe", text)
+        self.assertIn("காமா", text)
+        self.assertNotIn("\x00", text)
+
+        response = self.client.post(
+            "/api/v1/papers/export/pdf?include_answers=true",
+            headers=self.headers,
+            json=paper,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        api_text = pymupdf.open(stream=response.content, filetype="pdf")[0].get_text()
+        self.assertIn("Answer: Xe", api_text)
+        self.assertIn("(d) Kr", api_text)
 
     def test_rule_1_never_violated(self):
         """Verify that untaught topics are NEVER included when Teaching Progress Lock is active."""
@@ -144,6 +220,32 @@ class TestPaperEngine(unittest.TestCase):
                 seen_ids.add(q_id)
                 seen_texts.add(q_text)
 
+    def test_swap_replaces_question_with_different_candidate(self):
+        """Verify swapping produces a genuinely different question and updates the paper."""
+        paper = generate_exam_paper(
+            subject="Physics",
+            total_marks=50,
+            taught_topics_only=False,
+        )
+        target = next(
+            q
+            for section in paper["sections"]
+            for q in section["questions"]
+            if q["marks"] >= 1
+        )
+        original_id = target["id"]
+        original_text = target["textEn"]
+
+        replacement = swap_question_in_paper(
+            paper=paper,
+            current_q_id_or_no=target["no"],
+        )
+
+        self.assertIsNotNone(replacement)
+        self.assertNotEqual(replacement["id"], original_id)
+        self.assertNotEqual(replacement["textEn"], original_text)
+        self.assertEqual(replacement["marks"], target["marks"])
+
     def test_bilingual_fields_present(self):
         """Verify that every generated question has both English and Tamil text."""
         paper = generate_exam_paper(
@@ -190,7 +292,7 @@ class TestPaperEngine(unittest.TestCase):
     def test_api_generate_and_regenerate_flow(self):
         """Verify the full API endpoint flow: generate paper -> swap question -> export PDF and DOCX."""
         # 1. Generate
-        res = self.client.post("/api/v1/papers/generate", json={
+        res = self.client.post("/api/v1/papers/generate", headers=self.headers, json={
             "subject": "Physics",
             "totalMarks": 50,
             "durationMinutes": 90,
@@ -201,7 +303,7 @@ class TestPaperEngine(unittest.TestCase):
         paper_id = paper["paperId"]
 
         # 2. Swap Question
-        swap_res = self.client.post("/api/v1/papers/regenerate-question", json={
+        swap_res = self.client.post("/api/v1/papers/regenerate-question", headers=self.headers, json={
             "paperId": paper_id,
             "currentQuestionId": "1",
             "reason": "Test unit swap"
@@ -210,12 +312,12 @@ class TestPaperEngine(unittest.TestCase):
         self.assertEqual(swap_res.json()["status"], "success")
 
         # 3. Export PDF
-        pdf_res = self.client.get(f"/api/v1/papers/{paper_id}/export/pdf")
+        pdf_res = self.client.get(f"/api/v1/papers/{paper_id}/export/pdf", headers=self.headers)
         self.assertEqual(pdf_res.status_code, 200)
         self.assertGreater(len(pdf_res.content), 5000)
 
         # 4. Export DOCX
-        docx_res = self.client.get(f"/api/v1/papers/{paper_id}/export/docx")
+        docx_res = self.client.get(f"/api/v1/papers/{paper_id}/export/docx", headers=self.headers)
         self.assertEqual(docx_res.status_code, 200)
         self.assertGreater(len(docx_res.content), 5000)
 

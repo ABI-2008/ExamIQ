@@ -701,7 +701,11 @@ export const apiClient = {
     const allPool = getSubjectQuestions(payload.subject || 'Physics');
     const marksFiltered = payload.marks ? allPool.filter((q) => q.marks === payload.marks) : allPool;
     const pool = marksFiltered.length ? marksFiltered : allPool;
-    const alt = pool[(Number(payload.currentQuestionId) || 1) % pool.length] || pool[0];
+    const currentId = String(payload.currentQuestionId || '');
+    const candidates = pool.filter((q) => String(q.id || '') !== currentId);
+    const selectionPool = candidates.length ? candidates : pool;
+    const startIndex = Math.abs(Number(currentId) || 0) % selectionPool.length;
+    const alt = selectionPool[startIndex] || selectionPool[0];
     return {
       status: 'success',
       replacementQuestion: {
